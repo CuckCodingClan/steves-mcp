@@ -8,8 +8,6 @@ import dev.ccc.stevesmcp.mod.integration.mekanism.MekanismIntegration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import mekanism.api.energy.IStrictEnergyHandler;
-import mekanism.common.capabilities.Capabilities;
 import mekanism.common.registries.MekanismBlocks;
 import mekanism.common.tile.TileEntityBin;
 import net.minecraft.core.BlockPos;
@@ -60,10 +58,11 @@ final class MekanismScene {
     @SuppressWarnings("unchecked")
     static void readEnergyCube(GameTestHelper helper) {
         helper.setBlock(POS, MekanismBlocks.BASIC_ENERGY_CUBE.value().defaultBlockState());
-        IStrictEnergyHandler energy = helper.getLevel().getCapability(Capabilities.STRICT_ENERGY.block(),
-                helper.absolutePos(POS), null);
-        helper.assertTrue(energy != null, "the energy cube has no strict energy handler");
-        energy.setEnergy(0, ENERGY);
+        // Test setup only: fill the cube through its own container (its external handler refuses outside input).
+        mekanism.common.tile.TileEntityEnergyCube cube =
+                (mekanism.common.tile.TileEntityEnergyCube) helper.getBlockEntity(POS);
+        helper.assertTrue(cube != null, "no energy cube block entity");
+        cube.getEnergyContainer().setEnergy(ENERGY);
         Map<String, Object> out = call(helper, "mek_read_block");
         helper.assertTrue(Boolean.TRUE.equals(out.get("loaded")), "not loaded: " + out);
         List<Map<String, Object>> list = (List<Map<String, Object>>) out.get("energy");
