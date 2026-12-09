@@ -160,6 +160,24 @@ public final class ContainersGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void placedBackpackIsNotRead(GameTestHelper helper) {
+        if (!ModList.get().isLoaded("sophisticatedbackpacks")) {
+            helper.succeed();
+            return;
+        }
+        BlockPos rel = new BlockPos(1, 2, 1);
+        var block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("sophisticatedbackpacks:iron_backpack"));
+        helper.assertTrue(block != Blocks.AIR, "expected the iron backpack block");
+        helper.setBlock(rel, block);
+        var direct = call(helper, ContainersTools.READ_CONTAINER, at(helper, rel));
+        helper.assertTrue(Boolean.TRUE.equals(direct.get("backpack_block")), "placed backpack: " + direct);
+        helper.assertTrue(!direct.containsKey("stacks"), "placed backpack inventories must not be read");
+        var scan = call(helper, ContainersTools.FIND_CONTAINERS, at(helper, rel, "radius", 1));
+        helper.assertTrue(Integer.valueOf(1).equals(scan.get("backpack_block")), "scan did not skip backpack: " + scan);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void sophisticatedChestViaCapability(GameTestHelper helper) {
         if (!ModList.get().isLoaded("sophisticatedstorage")) {
             helper.succeed();
