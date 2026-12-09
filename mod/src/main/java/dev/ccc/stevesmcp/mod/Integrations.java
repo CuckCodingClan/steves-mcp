@@ -2,6 +2,8 @@ package dev.ccc.stevesmcp.mod;
 
 import com.mojang.logging.LogUtils;
 import dev.ccc.stevesmcp.core.tool.ToolGroup;
+import dev.ccc.stevesmcp.mod.integration.containers.BackpacksIntegration;
+import dev.ccc.stevesmcp.mod.integration.containers.ContainersIntegration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -19,6 +21,8 @@ public final class Integrations {
      * {@link Integration}; the supplier keeps the integration class from being instantiated before its mod check.
      */
     public static final List<Supplier<Integration>> ALL = List.of(
+            BackpacksIntegration::new,
+            ContainersIntegration::new,
             ServerIntegration::new
     );
 
