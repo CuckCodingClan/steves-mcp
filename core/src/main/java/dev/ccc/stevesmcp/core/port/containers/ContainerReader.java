@@ -31,6 +31,9 @@ public interface ContainerReader {
      */
     Scan scan(BlockPosition center, int radius, ItemQuery query);
 
+    /** The online player's block position; throws ToolNotAvailableException if not online. */
+    BlockPosition playerPosition(String player);
+
     /** An item stack in a slot. {@code customName} is player-written text (null when absent or not asked for). */
     record StackView(int slot, String item, long count, long slotLimit, String customName) {
     }
