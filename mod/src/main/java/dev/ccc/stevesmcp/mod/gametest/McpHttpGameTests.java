@@ -59,21 +59,18 @@ public final class McpHttpGameTests {
                 throw new IllegalStateException(e);
             }
         });
-        poll(helper, service, done, 0);
+        // The GameTest server does not wait between ticks, so ticks are no clock. Wait on the server thread with
+        // managedBlock instead: it keeps running queued server tasks (which the tool calls need) until the exchange
+        // is done or 30 seconds have passed.
+        long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        server.managedBlock(() -> done.isDone() || System.nanoTime() > deadline);
+        check(helper, service, done);
     }
 
-    /**
-     * Checks the HTTP exchange once per tick with runAfterDelay. (succeedWhen gave up after a few ticks on 1.21.1
-     * while the first HTTP call was still warming up, so the waiting is done explicitly here.)
-     */
-    private static void poll(GameTestHelper helper, McpService service, CompletableFuture<String[]> done, int ticks) {
+    private static void check(GameTestHelper helper, McpService service, CompletableFuture<String[]> done) {
         if (!done.isDone()) {
-            if (ticks >= 500) {
-                closeQuietly(service);
-                helper.fail("no HTTP answer after " + ticks + " ticks");
-                return;
-            }
-            helper.runAfterDelay(1, () -> poll(helper, service, done, ticks + 1));
+            closeQuietly(service);
+            helper.fail("no HTTP answer within 30 seconds");
             return;
         }
         closeQuietly(service);
