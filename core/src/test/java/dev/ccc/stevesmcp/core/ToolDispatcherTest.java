@@ -7,8 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.ccc.stevesmcp.core.audit.AuditEntry;
 import dev.ccc.stevesmcp.core.audit.AuditLog;
 import dev.ccc.stevesmcp.core.audit.JsonlAuditLog;
-import dev.ccc.stevesmcp.core.port.Readers;
-import dev.ccc.stevesmcp.core.tool.ToolCatalog;
+import dev.ccc.stevesmcp.core.tool.server.ServerTools;
 import dev.ccc.stevesmcp.core.tool.ToolDispatcher;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.json.TypeRef;
@@ -49,11 +48,11 @@ class ToolDispatcherTest {
     @Test
     void auditLogWritesOneValidJsonLinePerCall(@TempDir Path dir) throws Exception {
         Path file = dir.resolve("logs/stevesmcp-audit.jsonl");
-        ToolDispatcher dispatcher = new ToolDispatcher(TestSupport.readers(), TestSupport.DIRECT,
+        ToolDispatcher dispatcher = new ToolDispatcher(TestSupport.catalog(TestSupport.groups().get(0)), TestSupport.DIRECT,
                 new JsonlAuditLog(file), Duration.ofSeconds(2), 8);
-        dispatcher.call(ToolCatalog.SERVER_INFO, Map.of());
-        dispatcher.call(ToolCatalog.LIST_MODS, Map.of("search", "ae"));
-        dispatcher.call(ToolCatalog.LIST_MODS, Map.of("bogus", 1));
+        dispatcher.call(ServerTools.SERVER_INFO, Map.of());
+        dispatcher.call(ServerTools.LIST_MODS, Map.of("search", "ae"));
+        dispatcher.call(ServerTools.LIST_MODS, Map.of("bogus", 1));
 
         List<String> lines = Files.readAllLines(file);
         assertEquals(3, lines.size());
@@ -88,15 +87,15 @@ class ToolDispatcherTest {
         };
         List<AuditEntry> entries = new CopyOnWriteArrayList<>();
         AuditLog audit = entries::add;
-        ToolDispatcher dispatcher = new ToolDispatcher(TestSupport.readers(), blocking, audit,
+        ToolDispatcher dispatcher = new ToolDispatcher(TestSupport.catalog(TestSupport.groups().get(0)), blocking, audit,
                 Duration.ofSeconds(5), 1);
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
-            Future<McpSchema.CallToolResult> first = pool.submit(() -> dispatcher.call(ToolCatalog.SERVER_INFO, Map.of()));
+            Future<McpSchema.CallToolResult> first = pool.submit(() -> dispatcher.call(ServerTools.SERVER_INFO, Map.of()));
             assertTrue(started.await(5, TimeUnit.SECONDS));
 
             long begin = System.nanoTime();
-            McpSchema.CallToolResult second = dispatcher.call(ToolCatalog.SERVER_INFO, Map.of());
+            McpSchema.CallToolResult second = dispatcher.call(ServerTools.SERVER_INFO, Map.of());
             assertTrue(Duration.ofNanos(System.nanoTime() - begin).toMillis() < 1000, "refused without waiting");
             assertTrue(Boolean.TRUE.equals(second.isError()));
             assertEquals(ToolDispatcher.BUSY, text(second));
@@ -118,7 +117,7 @@ class ToolDispatcherTest {
             t.setDaemon(true);
             return t;
         });
-        Readers slow = Readers.builder().server(new FakeServerReader() {
+        ServerTools slow = new ServerTools(new FakeServerReader() {
             @Override
             public dev.ccc.stevesmcp.core.port.ServerInfo serverInfo() {
                 try {
@@ -128,13 +127,13 @@ class ToolDispatcherTest {
                 }
                 return super.serverInfo();
             }
-        }).build();
+        });
         List<AuditEntry> entries = new CopyOnWriteArrayList<>();
         try {
-            ToolDispatcher dispatcher = new ToolDispatcher(slow, executorThread(executor), entries::add,
+            ToolDispatcher dispatcher = new ToolDispatcher(TestSupport.catalog(slow), executorThread(executor), entries::add,
                     Duration.ofMillis(200), 8);
             long begin = System.nanoTime();
-            McpSchema.CallToolResult result = dispatcher.call(ToolCatalog.SERVER_INFO, Map.of());
+            McpSchema.CallToolResult result = dispatcher.call(ServerTools.SERVER_INFO, Map.of());
             assertTrue(Duration.ofNanos(System.nanoTime() - begin).toSeconds() < 5);
             assertTrue(Boolean.TRUE.equals(result.isError()));
             assertTrue(text(result).contains("did not answer within 200 ms"), text(result));
@@ -157,7 +156,7 @@ class ToolDispatcherTest {
                 return CallAwaiter.await(new java.util.concurrent.CompletableFuture<T>(), timeout);
             }
         };
-        try (McpCore core = TestSupport.core(TestSupport.readers(), neverAnswers, AuditLog.NONE,
+        try (McpCore core = TestSupport.core(TestSupport.groups(), neverAnswers, AuditLog.NONE,
                 TestSupport.config(List.of(), 8, 200));
              io.modelcontextprotocol.client.McpSyncClient client = TestSupport.client(core.port(), TestSupport.TOKEN)) {
             client.initialize();
@@ -166,5 +165,16 @@ class ToolDispatcherTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void notAvailableIsAnErrorResultWithItsMessageAndAnErrorAuditLine() {
+        List<AuditEntry> entries = new CopyOnWriteArrayList<>();
+        ToolDispatcher dispatcher = new ToolDispatcher(TestSupport.catalog(new ThrowingGroup()),
+                TestSupport.DIRECT, entries::add, Duration.ofSeconds(2), 8);
+        McpSchema.CallToolResult result = dispatcher.call(ThrowingGroup.PROBE, Map.of());
+        assertTrue(Boolean.TRUE.equals(result.isError()));
+        assertEquals("no AE2 network at that position", text(result));
+        assertEquals("error", entries.get(0).outcome());
     }
 }

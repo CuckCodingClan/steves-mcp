@@ -107,7 +107,7 @@ class McpCoreHttpTest {
 
     @Test
     void toolsListRespectsDisabledTools() throws Exception {
-        try (McpCore core = TestSupport.core(TestSupport.readers(), TestSupport.DIRECT, AuditLog.NONE,
+        try (McpCore core = TestSupport.core(TestSupport.groups(), TestSupport.DIRECT, AuditLog.NONE,
                 TestSupport.config(List.of("list_mods"), 8, 2000));
              McpSyncClient client = TestSupport.client(core.port(), TestSupport.TOKEN)) {
             client.initialize();
@@ -117,8 +117,8 @@ class McpCoreHttpTest {
     }
 
     @Test
-    void toolsListIsEmptyWithoutReaders() throws Exception {
-        try (McpCore core = TestSupport.core(dev.ccc.stevesmcp.core.port.Readers.builder().build(),
+    void toolsListIsEmptyWithoutGroups() throws Exception {
+        try (McpCore core = TestSupport.core(List.<dev.ccc.stevesmcp.core.tool.ToolGroup>of(),
                 TestSupport.DIRECT, AuditLog.NONE, TestSupport.config(List.of(), 8, 2000));
              McpSyncClient client = TestSupport.client(core.port(), TestSupport.TOKEN)) {
             client.initialize();
@@ -131,6 +131,19 @@ class McpCoreHttpTest {
         try (McpCore core = TestSupport.core();
              McpSyncClient client = TestSupport.client(core.port(), null)) {
             assertThrows(RuntimeException.class, client::initialize);
+        }
+    }
+
+    @Test
+    void notAvailableBecomesAnErrorResultWithItsMessage() throws Exception {
+        dev.ccc.stevesmcp.core.tool.ToolGroup group = new ThrowingGroup();
+        try (McpCore core = TestSupport.core(List.of(group), TestSupport.DIRECT, AuditLog.NONE,
+                TestSupport.config(List.of(), 8, 2000));
+             McpSyncClient client = TestSupport.client(core.port(), TestSupport.TOKEN)) {
+            client.initialize();
+            McpSchema.CallToolResult result = client.callTool(new McpSchema.CallToolRequest("probe", Map.of()));
+            assertTrue(Boolean.TRUE.equals(result.isError()));
+            assertEquals("no AE2 network at that position", ((McpSchema.TextContent) result.content().get(0)).text());
         }
     }
 }

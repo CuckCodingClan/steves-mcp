@@ -2,7 +2,9 @@ package dev.ccc.stevesmcp.core;
 
 import dev.ccc.stevesmcp.core.audit.AuditLog;
 import dev.ccc.stevesmcp.core.config.McpConfig;
-import dev.ccc.stevesmcp.core.port.Readers;
+import dev.ccc.stevesmcp.core.tool.ToolCatalog;
+import dev.ccc.stevesmcp.core.tool.ToolGroup;
+import dev.ccc.stevesmcp.core.tool.server.ServerTools;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
@@ -32,18 +34,22 @@ final class TestSupport {
         return new McpConfig("127.0.0.1", 0, "/mcp", List.of(), timeoutMs, maxConcurrent, disabled);
     }
 
-    static Readers readers() {
-        return Readers.builder().server(new FakeServerReader()).build();
+    static List<ToolGroup> groups() {
+        return List.of(new ServerTools(new FakeServerReader()));
     }
 
-    static McpCore core(Readers readers, GameThread thread, AuditLog audit, McpConfig config) throws Exception {
-        McpCore core = new McpCore(config, TOKEN, readers, thread, audit, "test");
+    static ToolCatalog catalog(ToolGroup... groups) {
+        return ToolCatalog.available(List.of(groups), java.util.Set.of());
+    }
+
+    static McpCore core(List<ToolGroup> groups, GameThread thread, AuditLog audit, McpConfig config) throws Exception {
+        McpCore core = new McpCore(config, TOKEN, groups, thread, audit, "test");
         core.start();
         return core;
     }
 
     static McpCore core() throws Exception {
-        return core(readers(), DIRECT, AuditLog.NONE, config(List.of(), 8, 2000));
+        return core(groups(), DIRECT, AuditLog.NONE, config(List.of(), 8, 2000));
     }
 
     static McpSyncClient client(int port, String token) {

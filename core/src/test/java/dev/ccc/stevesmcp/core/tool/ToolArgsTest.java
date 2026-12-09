@@ -72,4 +72,51 @@ class ToolArgsTest {
                 () -> args(Map.of("count", 1, "item", "Bad Id!")).requiredResourceId("item"));
         assertThrows(ToolArgException.class, () -> args(Map.of("count", 1)).requiredResourceId("item"));
     }
+
+    private static final ToolDescriptor POS_TOOL = new ToolDescriptor("pos_tool", "sample",
+            ToolDescriptor.schema(Schemas.merge(Schemas.position(), Schemas.paging()), Schemas.POSITION_REQUIRED),
+            Capability.WORLD);
+
+    private static ToolArgs pos(Map<String, Object> map) {
+        return ToolArgs.of(map, POS_TOOL);
+    }
+
+    @Test
+    void positionDefaultsToTheOverworld() {
+        assertEquals(new BlockPosition("minecraft:overworld", 1, 64, -2),
+                pos(Map.of("x", 1, "y", 64, "z", -2)).position());
+    }
+
+    @Test
+    void positionTakesADimension() {
+        assertEquals(new BlockPosition("minecraft:the_nether", 0, 0, 0),
+                pos(Map.of("x", 0, "y", 0, "z", 0, "dimension", "the_nether")).position());
+        assertEquals("mymod:void", pos(Map.of("x", 0, "y", 0, "z", 0, "dimension", "mymod:void")).position().dimension());
+    }
+
+    @Test
+    void positionIsRangeChecked() {
+        assertThrows(ToolArgException.class, () -> pos(Map.of("x", 0, "y", 2049, "z", 0)).position());
+        assertThrows(ToolArgException.class, () -> pos(Map.of("x", 0, "y", -2049, "z", 0)).position());
+        assertThrows(ToolArgException.class, () -> pos(Map.of("x", 30_000_001, "y", 0, "z", 0)).position());
+        assertThrows(ToolArgException.class, () -> pos(Map.of("x", 0, "y", 0, "z", -30_000_001)).position());
+        assertEquals(30_000_000, pos(Map.of("x", 30_000_000, "y", 2048, "z", -30_000_000)).position().x());
+    }
+
+    @Test
+    void positionRejectsBadDimensionsAndMissingCoordinates() {
+        assertThrows(ToolArgException.class,
+                () -> pos(Map.of("x", 0, "y", 0, "z", 0, "dimension", "Not A Dim!")).position());
+        assertThrows(ToolArgException.class, () -> pos(Map.of("x", 0, "y", 0, "z", 0, "dimension", 5)).position());
+        assertThrows(ToolArgException.class, () -> pos(Map.of("x", 0, "y", 0)));
+    }
+
+    @Test
+    void pagingDefaultsAndBounds() {
+        assertEquals(new Paging(0, 50), pos(Map.of("x", 0, "y", 0, "z", 0)).paging());
+        assertEquals(new Paging(10, 200), pos(Map.of("x", 0, "y", 0, "z", 0, "offset", 10, "limit", 200)).paging());
+        assertThrows(ToolArgException.class, () -> pos(Map.of("x", 0, "y", 0, "z", 0, "limit", 201)).paging());
+        assertThrows(ToolArgException.class, () -> pos(Map.of("x", 0, "y", 0, "z", 0, "limit", 0)).paging());
+        assertThrows(ToolArgException.class, () -> pos(Map.of("x", 0, "y", 0, "z", 0, "offset", -1)).paging());
+    }
 }
