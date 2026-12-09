@@ -39,7 +39,8 @@ public interface FtbQuestsReader extends FtbTeamResolver {
     }
 
     /**
-     * @param openQuests the first open quests of the chapter, capped; {@code openTotal} is the real count
+     * @param optionalTotal quests flagged optional, included in total and eligible to be counted as completed
+     * @param openQuests the first open quests of the chapter, capped; {@code openTotal} is the filtered count
      */
     record ChapterProgress(String id, String title, int completed, int total, int optionalTotal, int openTotal,
                            List<OpenQuest> openQuests) {

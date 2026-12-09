@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ccc.stevesmcp.core.port.ftb.FtbChunksReader;
 import dev.ccc.stevesmcp.core.port.ftb.TeamRef;
+import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import dev.ccc.stevesmcp.core.tool.ToolArgException;
 import dev.ccc.stevesmcp.core.tool.ToolArgs;
 import dev.ccc.stevesmcp.core.tool.ToolDescriptor;
@@ -44,6 +45,12 @@ class FtbChunksToolsTest {
         }
 
         @Override
+        public Optional<BlockPosition> onlinePlayerPosition(String player) {
+            return player.equalsIgnoreCase("Alice")
+                    ? Optional.of(new BlockPosition("minecraft:the_nether", -1, 42, -17)) : Optional.empty();
+        }
+
+        @Override
         public Optional<TeamClaims> teamClaims(String teamId) {
             if (teamId.equals(SPAWN.id())) {
                 return Optional.of(new TeamClaims(SPAWN, true, null, null, null, null, null, List.of()));
@@ -64,7 +71,7 @@ class FtbChunksToolsTest {
 
         @Override
         public List<TeamRef> findTeamsOfPlayer(String player) {
-            return List.of();
+            return player.equalsIgnoreCase("Alice") ? List.of(CREW) : List.of();
         }
     }
 
@@ -105,10 +112,25 @@ class FtbChunksToolsTest {
     }
 
     @Test
+    void claimAtUsesOnlinePlayerAndReportsBlockCorner() {
+        Map<String, Object> out = call(FtbChunksTools.CLAIM_AT, Map.of("player", " Alice "));
+        assertEquals("minecraft:the_nether", out.get("dimension"));
+        assertEquals(-1, out.get("chunk_x"));
+        assertEquals(-2, out.get("chunk_z"));
+        assertEquals(-16, out.get("block_x"));
+        assertEquals(-32, out.get("block_z"));
+    }
+
+    @Test
     void claimAtErrors() {
         assertThrows(ToolArgException.class, () -> call(FtbChunksTools.CLAIM_AT, Map.of("x", 1)));
+        var offline = assertThrows(ToolNotAvailableException.class,
+                () -> call(FtbChunksTools.CLAIM_AT, Map.of("player", "offline")));
+        assertTrue(offline.getMessage().contains("list_players"));
+        assertThrows(ToolArgException.class,
+                () -> call(FtbChunksTools.CLAIM_AT, Map.of("player", "Alice", "dimension", "minecraft:overworld")));
         assertThrows(ToolNotAvailableException.class,
-                () -> call(FtbChunksTools.CLAIM_AT, Map.of("x", 1, "y", 1, "z", 1, "dimension", "mod:void")));
+                () -> call(FtbChunksTools.CLAIM_AT, Map.of("x", 1, "z", 1, "dimension", "mod:void")));
     }
 
     @Test
@@ -117,12 +139,18 @@ class FtbChunksToolsTest {
         Map<String, Object> out = call(FtbChunksTools.TEAM_CLAIMS, Map.of("team", "the crew"));
         assertEquals(4, out.get("claimed_total"));
         assertEquals(1, out.get("force_loaded_total"));
-        assertEquals(false, out.get("truncated"));
+        assertTrue(!out.containsKey("chunks"));
+        assertTrue(!out.containsKey("has_more"));
         List<Map<String, Object>> dims = (List<Map<String, Object>>) out.get("dimensions");
         assertEquals(2, dims.size());
-        List<Map<String, Object>> chunks = (List<Map<String, Object>>) dims.get(0).get("chunks");
-        assertEquals(0, chunks.get(0).get("x"));
-        assertEquals(true, chunks.get(0).get("force_loaded"));
+        assertEquals("minecraft:overworld", dims.getFirst().get("dimension"));
+        assertEquals(3, dims.getFirst().get("claimed"));
+        assertEquals(1, dims.getFirst().get("force_loaded"));
+        Map<?, ?> bounds = (Map<?, ?>) dims.getFirst().get("bounds");
+        assertEquals(0, bounds.get("min_chunk_x"));
+        assertEquals(2, bounds.get("max_chunk_x"));
+        assertEquals(80, bounds.get("min_block_z"));
+        assertEquals(47, bounds.get("max_block_x"));
         Map<String, Object> limits = (Map<String, Object>) out.get("limits");
         assertNull(limits.get("max_claims"));
         assertEquals(4, limits.get("max_force_loads"));
@@ -132,14 +160,24 @@ class FtbChunksToolsTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void teamClaimsAreCutAtTheLimit() {
+    void teamClaimsPageCrossesDimensionsAndCapsRows() {
         reader.chunksPerDim = 700;
-        Map<String, Object> out = call(FtbChunksTools.TEAM_CLAIMS, Map.of("team", CREW.id()));
-        assertEquals(701, out.get("claimed_total"));
-        assertEquals(true, out.get("truncated"));
-        List<Map<String, Object>> dims = (List<Map<String, Object>>) out.get("dimensions");
-        int listed = dims.stream().mapToInt(d -> ((List<?>) d.get("chunks")).size()).sum();
-        assertEquals(FtbChunksTools.MAX_LISTED_CHUNKS, listed);
+        Map<String, Object> defaults = call(FtbChunksTools.TEAM_CLAIMS, Map.of("player", "Alice", "detail", true));
+        assertEquals(701, defaults.get("total"));
+        assertEquals(true, defaults.get("has_more"));
+        assertEquals(25, ((List<?>) defaults.get("chunks")).size());
+
+        Map<String, Object> last = call(FtbChunksTools.TEAM_CLAIMS,
+                Map.of("team", CREW.id(), "detail", true, "offset", 699, "limit", 2));
+        assertEquals(699, last.get("offset"));
+        assertEquals(false, last.get("has_more"));
+        var rows = (List<Map<String, Object>>) last.get("chunks");
+        assertEquals(2, rows.size());
+        assertEquals(699, rows.getFirst().get("chunk_x"));
+        assertEquals(5, rows.getFirst().get("chunk_z"));
+        assertTrue(!rows.getFirst().containsKey("x"));
+        assertEquals("minecraft:the_nether", rows.getLast().get("dimension"));
+        assertEquals(144, rows.getLast().get("block_x"));
     }
 
     @Test
@@ -153,7 +191,9 @@ class FtbChunksToolsTest {
     @Test
     void teamClaimsErrors() {
         assertThrows(ToolArgException.class, () -> call(FtbChunksTools.TEAM_CLAIMS, Map.of()));
-        assertThrows(ToolArgException.class, () -> call(FtbChunksTools.TEAM_CLAIMS, Map.of("player", "x")));
+        assertThrows(ToolArgException.class,
+                () -> call(FtbChunksTools.TEAM_CLAIMS, Map.of("player", "x", "team", CREW.id())));
+        assertThrows(ToolNotAvailableException.class, () -> call(FtbChunksTools.TEAM_CLAIMS, Map.of("player", "x")));
         assertThrows(ToolNotAvailableException.class, () -> call(FtbChunksTools.TEAM_CLAIMS, Map.of("team", "zzz")));
     }
 }

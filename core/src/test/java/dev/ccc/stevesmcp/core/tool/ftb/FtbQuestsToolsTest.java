@@ -28,6 +28,8 @@ class FtbQuestsToolsTest {
         boolean loaded = true;
         int manyMatches = 0;
         String lastChapter;
+        boolean lastOnlyAvailable;
+        int lastLimit;
         int lastMaxOpen;
 
         private void requireLoaded() {
@@ -37,18 +39,24 @@ class FtbQuestsToolsTest {
         }
 
         @Override
-        public ProgressReport progress(String teamId, String chapterQuery, int offset, int limit, int maxOpen) {
+        public ProgressReport progress(String teamId, String chapterQuery, int offset, int limit, int maxOpen,
+                                       boolean onlyAvailable) {
             requireLoaded();
             lastChapter = chapterQuery;
+            lastLimit = limit;
+            lastOnlyAvailable = onlyAvailable;
             lastMaxOpen = maxOpen;
             if ("nochapter".equals(chapterQuery)) {
                 throw new ToolNotAvailableException("no chapter matches");
             }
+            var ready = new OpenQuest(Q2, "Forbidden \\& Arcanus", true, false);
+            var locked = new OpenQuest("00000000000000A3", "Locked", false, false);
+            var open = (onlyAvailable ? List.of(ready) : List.of(ready, locked));
             List<ChapterProgress> all = List.of(
-                    new ChapterProgress("0000000000000C01", "&aChapter 1&r: &6Start", 1, 2, 50, 1,
-                            List.of(new OpenQuest(Q2, "Forbidden \\& Arcanus", true, false))),
-                    new ChapterProgress("0000000000000C02", "Second", 0, 30, 0, 30, List.of()));
-            return new ProgressReport(true, 1, 32, Page.of(all, offset, limit));
+                    new ChapterProgress("0000000000000C01", "&aChapter 1&r: &6Start", 1, 3, 1, open.size(),
+                            open.stream().limit(maxOpen).toList()),
+                    new ChapterProgress("0000000000000C02", "Second", 0, 0, 0, 0, List.of()));
+            return new ProgressReport(true, 1, 3, Page.of(all, offset, limit));
         }
 
         @Override
@@ -115,18 +123,37 @@ class FtbQuestsToolsTest {
         Map<String, Object> out = call(FtbQuestsTools.QUEST_PROGRESS, Map.of("team", "the crew"));
         assertEquals(CREW.id(), ((Map<String, Object>) out.get("team")).get("id"));
         assertEquals(true, out.get("has_progress"));
-        assertEquals(32, out.get("total_quests"));
+        assertEquals(3, out.get("total_quests"));
         assertEquals(2, out.get("total"));
         assertEquals(true, out.get("untrusted"));
         List<Map<String, Object>> chapters = (List<Map<String, Object>>) out.get("items");
         assertEquals("Chapter 1: Start", chapters.get(0).get("title"));
-        assertEquals(50, chapters.get(0).get("percent"));
+        assertEquals(33, chapters.get(0).get("percent"));
+        assertEquals(1, chapters.get(0).get("optional_total"));
+        assertEquals(1, chapters.get(0).get("open_total"));
         assertEquals(false, chapters.get(0).get("open_truncated"));
         Map<String, Object> open = ((List<Map<String, Object>>) chapters.get(0).get("open_quests")).get(0);
         assertEquals("Forbidden & Arcanus", open.get("title"));
         assertEquals(true, open.get("available"));
-        assertEquals(true, chapters.get(1).get("open_truncated"));
-        assertEquals(FtbQuestsTools.MAX_OPEN_PER_CHAPTER, reader.lastMaxOpen);
+        assertEquals(0, chapters.get(1).get("percent"));
+        assertEquals(false, chapters.get(1).get("open_truncated"));
+        assertEquals(5, reader.lastMaxOpen);
+        assertEquals(10, reader.lastLimit);
+        assertTrue(reader.lastOnlyAvailable);
+    }
+
+    @Test
+    void progressCanIncludeLockedQuestsOrReturnCountsOnly() {
+        Map<String, Object> out = call(FtbQuestsTools.QUEST_PROGRESS, Map.of("player", "Alice",
+                "only_available", false, "open_per_chapter", 0));
+        assertEquals(false, reader.lastOnlyAvailable);
+        assertEquals(0, reader.lastMaxOpen);
+        Map<?, ?> first = (Map<?, ?>) ((List<?>) out.get("items")).getFirst();
+        assertEquals(2, first.get("open_total"));
+        assertEquals(List.of(), first.get("open_quests"));
+        assertEquals(true, first.get("open_truncated"));
+        assertThrows(ToolArgException.class, () -> call(FtbQuestsTools.QUEST_PROGRESS,
+                Map.of("player", "Alice", "open_per_chapter", 21)));
     }
 
     @Test
@@ -198,7 +225,8 @@ class FtbQuestsToolsTest {
         reader.manyMatches = 25;
         Map<String, Object> out = call(FtbQuestsTools.QUEST, Map.of("quest", "quest"));
         assertEquals(true, out.get("ambiguous"));
-        assertEquals(true, out.get("more"));
+        assertEquals(true, out.get("truncated"));
+        assertTrue(out.containsKey("truncated_reason"));
         List<Map<String, Object>> matches = (List<Map<String, Object>>) out.get("matches");
         assertEquals(FtbQuestsTools.MAX_MATCHES, matches.size());
         assertEquals("Quest 0", matches.get(0).get("title"));

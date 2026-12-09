@@ -8,6 +8,7 @@ import dev.ccc.stevesmcp.core.tool.ToolArgException;
 import dev.ccc.stevesmcp.core.tool.ToolArgs;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
 
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +39,8 @@ final class FtbTeamArgs {
         }
         String query = (team != null ? team : player).strip();
         if (query.isEmpty()) {
-            throw new ToolArgException((team != null ? "team" : "player") + " must not be empty");
+            throw new ToolArgException((team != null ? "team" : "player")
+                    + " must not be empty; browse team ids with ftb_list_teams");
         }
         List<TeamRef> found = team != null ? resolver.findTeams(query) : resolver.findTeamsOfPlayer(query);
         if (found.isEmpty()) {
@@ -47,7 +49,7 @@ final class FtbTeamArgs {
                     : "no known player matches; use list_players for online names or ftb_list_teams for team ids");
         }
         if (found.size() > 1) {
-            found = found.stream().sorted(java.util.Comparator.comparing(TeamRef::id)).toList();
+            found = found.stream().sorted(Comparator.comparing(TeamRef::id)).toList();
             StringBuilder sb = new StringBuilder("several teams match; retry with a team id (browse with ftb_list_teams): ");
             for (int i = 0; i < Math.min(found.size(), MAX_CANDIDATES); i++) {
                 TeamRef ref = found.get(i);

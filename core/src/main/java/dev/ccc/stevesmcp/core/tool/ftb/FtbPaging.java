@@ -15,7 +15,7 @@ final class FtbPaging {
         return Schemas.props(
                 "offset", Schemas.integer(0, Integer.MAX_VALUE, rows + " to skip. Default 0."),
                 "limit", Schemas.integer(1, Paging.MAX_LIMIT,
-                        "Maximum " + rows + ". Default " + defaultLimit + "."));
+                        "Maximum " + rows + ". Default " + defaultLimit + ", max " + Paging.MAX_LIMIT + "."));
     }
 
     static Paging read(ToolArgs args, int defaultLimit) {
