@@ -26,7 +26,7 @@ public final class ConfigLoader {
 
     public static final String CONFIG_FILE = "stevesmcp.json";
     public static final String TOKEN_FILE = "token";
-    public static final int MIN_TOKEN_LENGTH = 16;
+    public static final int MIN_TOKEN_LENGTH = 32;
 
     private static final int GENERATED_TOKEN_BYTES = 32;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -89,7 +89,10 @@ public final class ConfigLoader {
         if (Files.exists(file)) {
             OwnerOnlyFile.restrict(file);
             String token = Files.readString(file, StandardCharsets.UTF_8).strip();
-            if (token.length() < MIN_TOKEN_LENGTH) {
+            if (token.startsWith("\uFEFF")) {
+                token = token.substring(1).strip();
+            }
+            if (token.codePointCount(0, token.length()) < MIN_TOKEN_LENGTH) {
                 throw new ConfigException("token in " + file + " is shorter than " + MIN_TOKEN_LENGTH
                         + " characters; delete the file to get a new one");
             }

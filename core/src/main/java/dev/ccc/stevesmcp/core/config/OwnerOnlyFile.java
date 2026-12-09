@@ -32,8 +32,18 @@ public final class OwnerOnlyFile {
 
     /** Creates the file and its parent folders if needed and makes it owner-only, without touching its contents. */
     public static void prepare(Path file) throws IOException {
-        Files.createDirectories(file.toAbsolutePath().getParent());
-        Files.writeString(file, "", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        Path parent = file.toAbsolutePath().getParent();
+        Files.createDirectories(parent);
+        if (Files.getFileStore(parent).supportsFileAttributeView(PosixFileAttributeView.class)) {
+            try {
+                Files.createFile(file, java.nio.file.attribute.PosixFilePermissions.asFileAttribute(OWNER_ONLY));
+                return;
+            } catch (java.nio.file.FileAlreadyExistsException ignored) {
+                // The caller may pass an existing file; keep its contents.
+            }
+        } else {
+            Files.writeString(file, "", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        }
         restrict(file);
     }
 
@@ -52,7 +62,8 @@ public final class OwnerOnlyFile {
                 warn(file, "the file system has neither POSIX modes nor ACLs");
             }
         } catch (IOException | RuntimeException e) {
-            warn(file, e.toString());
+            warn(file, (posix == null && acl != null ? "ACL update failed; check file permissions (icacls on Windows): "
+                    : "permission update failed: ") + e);
         }
     }
 

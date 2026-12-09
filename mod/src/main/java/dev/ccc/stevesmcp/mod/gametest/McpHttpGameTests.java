@@ -31,7 +31,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class McpHttpGameTests {
 
-    private static final String TOKEN = "gametest-token-0123456789abcdef";
+    private static final String TOKEN = "gametest-token-0123456789abcdef-01234567";
     private static final String PROTOCOL = "2025-06-18";
 
     private McpHttpGameTests() {

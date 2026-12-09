@@ -47,8 +47,17 @@ class TokenFileTest {
     @Test
     void shortTokenFileIsRejected() throws IOException {
         Path file = dir.resolve("token");
-        Files.writeString(file, "short");
-        assertThrows(ConfigException.class, () -> ConfigLoader.loadToken(file));
+        Files.writeString(file, "\uFEFF " + "a".repeat(31) + "\n");
+        assertTrue(assertThrows(ConfigException.class, () -> ConfigLoader.loadToken(file))
+                .getMessage().contains("32 characters"));
+    }
+
+    @Test
+    void tokenFileStripsUtf8BomAndWhitespace() throws IOException {
+        Path file = dir.resolve("token");
+        String token = "0123456789abcdef".repeat(2);
+        Files.writeString(file, "\uFEFF \t" + token + "\r\n");
+        assertEquals(token, ConfigLoader.loadToken(file));
     }
 
     @Test

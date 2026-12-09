@@ -17,7 +17,7 @@ import java.util.concurrent.Callable;
 /** Builds cores and clients for tests. */
 final class TestSupport {
 
-    static final String TOKEN = "test-token-0123456789abcdef";
+    static final String TOKEN = "test-token-0123456789abcdef-01234567";
 
     /** Runs the task on the calling thread. */
     static final GameThread DIRECT = new GameThread() {
