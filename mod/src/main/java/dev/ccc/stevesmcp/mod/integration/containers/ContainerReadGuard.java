@@ -18,10 +18,10 @@ final class ContainerReadGuard {
         return entity instanceof RandomizableContainerBlockEntity container && container.getLootTable() != null;
     }
 
-    /** Includes the two-chunk reach of Create vaults, not just immediate chest neighbours. */
-    static boolean neighboursLoaded(ServerLevel level, int cx, int cz) {
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dz = -2; dz <= 2; dz++) {
+    /** Create vaults and tanks can reach two chunks away; other providers get an immediate-neighbour guard. */
+    static boolean neighboursLoaded(ServerLevel level, int cx, int cz, int radius) {
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
                 if ((dx != 0 || dz != 0) && level.getChunkSource().getChunkNow(cx + dx, cz + dz) == null) {
                     return false;
                 }
@@ -31,7 +31,8 @@ final class ContainerReadGuard {
     }
 
     static BlockPos chestPartner(BlockPos pos, BlockState state) {
-        return state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE
+        return state.getBlock() instanceof ChestBlock && state.hasProperty(ChestBlock.TYPE)
+                && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE
                 ? pos.relative(ChestBlock.getConnectedDirection(state)) : null;
     }
 
@@ -44,7 +45,7 @@ final class ContainerReadGuard {
         if (blockId.startsWith("sophisticatedbackpacks:")) {
             return Unread.BACKPACK_BLOCK;
         }
-        if (entity == null) {
+        if (entity == null || entity.isRemoved()) {
             return Unread.NO_BLOCK_ENTITY;
         }
         if (partner != null) {

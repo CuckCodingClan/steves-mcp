@@ -27,34 +27,38 @@ public final class ContainersTools implements ToolGroup {
     static final int MAX_RADIUS = 32;
 
     public static final ToolDescriptor READ_CONTAINER = new ToolDescriptor("read_container",
-            "Contents of the block at a position, read through item, fluid and energy capabilities: stacks with "
-                    + "slot numbers and real counts (drawers and bins report more than 64), fluid tanks, energy. "
-                    + "Optional side (default: no side, the unrestricted view). Stacks are paged. "
-                    + "Custom item names appear only with detail=true and are marked untrusted.",
+            "Contents of one block (chest, drawer, machine, tank, battery): paged item slots with real counts, "
+                    + "fluid tanks in mB and energy in FE. Get the position from find_containers, find_item or get_block. "
+                    + "Normally omit side. aggregate=true means a controller showing other blocks' items. "
+                    + "detail=true adds custom names. Unloaded chunks return loaded:false.",
             ToolDescriptor.schema(Schemas.merge(Schemas.position(),
                     Schemas.props(
                             "side", Schemas.enumOf(SIDES, "Block face to read from. Default: no side."),
                             "detail", Schemas.bool("Include custom item names. Default false.")),
-                    Schemas.paging()), Schemas.POSITION_REQUIRED), Capability.CONTAINERS);
+                    ContainerInputs.pagingSchema()), Schemas.POSITION_REQUIRED), Capability.CONTAINERS);
+
+    private static final Map<String, Object> SEARCH_CENTER = Schemas.props(
+            "radius", Schemas.integer(1, MAX_RADIUS, "Spherical search radius in blocks, 1-32."),
+            "player", Schemas.string(16, "Online player name (see list_players) instead of x, y, z and dimension."));
 
     public static final ToolDescriptor FIND_CONTAINERS = new ToolDescriptor("find_containers",
-            "Containers (blocks with an item handler) in loaded chunks around a point, nearest first: position, "
-                    + "block id, slots used and total. Drawer controllers are left out (they repeat their drawers). "
-                    + "Looks at most 2048 block entities; truncated says when that cut the answer.",
-            ToolDescriptor.schema(Schemas.merge(Schemas.position(),
-                    Schemas.props("radius", Schemas.integer(1, MAX_RADIUS, "Search radius in blocks, 1-32.")),
-                    Schemas.paging()), List.of("x", "y", "z", "radius")), Capability.CONTAINERS);
+            "Lists storage blocks (chests, barrels, drawers, machines with inventories) in loaded chunks within "
+                    + "a radius of 1-32 blocks, nearest first, with position, block id and slots used/total. "
+                    + "Centre on an online player or give x/y/z and optional dimension. Then use read_container. "
+                    + "No AE2/RS/QIO contents. If truncated at the block-entity cap, use a smaller radius.",
+            ToolDescriptor.schema(Schemas.merge(Schemas.position(), SEARCH_CENTER,
+                    ContainerInputs.pagingSchema()), List.of("radius")), Capability.CONTAINERS);
 
     public static final ToolDescriptor FIND_ITEM = new ToolDescriptor("find_item",
-            "Which containers in loaded chunks around a point hold an item (item id) or any item of a tag "
-                    + "(tag id without '#'), nearest first, with counts per container and the total. "
-                    + "Drawer controllers are left out so nothing is counted twice. Gives exactly one of item/tag.",
-            ToolDescriptor.schema(Schemas.merge(Schemas.position(),
+            "Searches only nearby plain containers in loaded chunks, nearest first, with per-container and total counts. "
+                    + "Give item (registry id) OR tag (no '#'), and radius 1-32 around an online player or x/y/z. "
+                    + "AE2/RS/QIO: use ae2_get_item/rs_get_item/mek_qio_items. For carried items use get_player_inventory "
+                    + "or read_backpack.",
+            ToolDescriptor.schema(Schemas.merge(Schemas.position(), SEARCH_CENTER,
                     Schemas.props(
-                            "item", Schemas.resourceId("Item id, e.g. minecraft:iron_ingot."),
-                            "tag", Schemas.resourceId("Item tag id without '#', e.g. c:ingots/iron."),
-                            "radius", Schemas.integer(1, MAX_RADIUS, "Search radius in blocks, 1-32.")),
-                    Schemas.paging()), List.of("x", "y", "z", "radius")), Capability.CONTAINERS);
+                            "item", Schemas.resourceId("Item id, e.g. minecraft:iron_ingot; use list_registry."),
+                            "tag", Schemas.resourceId("Item tag id without '#', e.g. c:ingots/iron.")),
+                    ContainerInputs.pagingSchema()), List.of("radius")), Capability.CONTAINERS);
 
     private final ContainerReader reader;
 
@@ -89,10 +93,17 @@ public final class ContainersTools implements ToolGroup {
             throw new ToolArgException("side must be one of " + SIDES);
         }
         boolean detail = args.optionalBoolean("detail", false);
-        Paging paging = args.paging();
+        Paging paging = ContainerInputs.paging(args);
         ContainerReader.Read read = reader.read(pos, side, detail);
         if (!read.loaded()) {
             return Answers.notLoaded(pos);
+        }
+        Map<String, Object> out = new LinkedHashMap<>(Answers.notLoaded(pos));
+        out.put("loaded", true);
+        out.put("block", read.blockId());
+        if (read.unread() != null) {
+            out.put(read.unread().field(), true);
+            return out;
         }
         ContainerReader.View view = read.view();
         Page<ContainerReader.StackView> page = Page.of(view.stacks(), paging.offset(), paging.limit());
@@ -102,6 +113,7 @@ public final class ContainersTools implements ToolGroup {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("slot", s.slot());
             m.putAll(Answers.stack(s.item(), s.count()));
+            m.put("kind", "item");
             if (s.slotLimit() > 64) {
                 m.put("slot_limit", s.slotLimit());
             }
@@ -111,30 +123,26 @@ public final class ContainersTools implements ToolGroup {
             }
             stacks.add(m);
         }
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("loaded", true);
-        out.put("dimension", pos.dimension());
-        out.put("x", pos.x());
-        out.put("y", pos.y());
-        out.put("z", pos.z());
-        out.put("block", view.blockId());
         out.put("side", view.side());
         out.put("aggregate", view.aggregate());
         out.put("slots", view.slotCount());
         if (view.slotsReadCut()) {
             out.put("slots_read_cut", true);
+            out.put("truncated", true);
+            out.put("truncated_reason", "slot_cap");
         }
-        Map<String, Object> pageAnswer = Answers.page(stacks, page, untrusted);
-        out.put("stacks", pageAnswer.get("items"));
-        out.put("stacks_total", pageAnswer.get("total"));
-        out.put("offset", pageAnswer.get("offset"));
-        out.put("has_more", pageAnswer.get("has_more"));
+        out.put("stacks", stacks);
+        out.put("total", page.total());
+        out.put("offset", page.offset());
+        out.put("has_more", page.hasMore());
         List<Map<String, Object>> tanks = new ArrayList<>();
         for (ContainerReader.TankView t : view.tanks()) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("tank", t.tank());
-            m.put("fluid", t.fluid());
-            m.put("amount", t.amount());
+            m.put("item", t.fluid());
+            m.put("count", t.amount());
+            m.put("kind", "fluid");
+            m.put("unit", "mB");
             m.put("capacity", t.capacity());
             tanks.add(m);
         }
@@ -142,16 +150,16 @@ public final class ContainersTools implements ToolGroup {
         if (view.energy() == null) {
             out.put("energy", null);
         } else {
-            out.put("energy", Schemas.props("stored", view.energy().stored(), "capacity", view.energy().capacity()));
+            out.put("energy", Schemas.props("stored_fe", view.energy().stored(), "capacity_fe", view.energy().capacity()));
         }
         out.put("untrusted", untrusted);
         return out;
     }
 
     private Map<String, Object> findContainers(ToolArgs args) {
-        BlockPosition pos = args.position();
         int radius = args.requiredInt("radius", 1, MAX_RADIUS);
-        Paging paging = args.paging();
+        Paging paging = ContainerInputs.paging(args);
+        BlockPosition pos = ContainerInputs.center(args, reader);
         ContainerReader.Scan scan = reader.scan(pos, radius, ContainerReader.ItemQuery.ANY);
         if (!scan.loaded()) {
             return Answers.notLoaded(pos);
@@ -160,14 +168,14 @@ public final class ContainersTools implements ToolGroup {
     }
 
     private Map<String, Object> findItem(ToolArgs args) {
-        BlockPosition pos = args.position();
         String item = args.optionalResourceId("item", null);
         String tag = args.optionalResourceId("tag", null);
         if ((item == null) == (tag == null)) {
             throw new ToolArgException("give exactly one of item or tag");
         }
         int radius = args.requiredInt("radius", 1, MAX_RADIUS);
-        Paging paging = args.paging();
+        Paging paging = ContainerInputs.paging(args);
+        BlockPosition pos = ContainerInputs.center(args, reader);
         ContainerReader.Scan scan = reader.scan(pos, radius, new ContainerReader.ItemQuery(item, tag));
         if (!scan.loaded()) {
             return Answers.notLoaded(pos);
@@ -192,17 +200,30 @@ public final class ContainersTools implements ToolGroup {
             m.put("z", h.z());
             m.put("block", h.blockId());
             m.put("distance", Math.round(h.distance() * 10.0) / 10.0);
-            m.put("slots_used", h.slotsUsed());
-            m.put("slots_total", h.slotsTotal());
             if (withCount) {
                 m.put("count", h.count());
+            } else {
+                m.put("slots_used", h.slotsUsed());
+                m.put("slots_total", h.slotsTotal());
+            }
+            if (h.slotsReadCut()) {
+                m.put("slots_read_cut", true);
             }
             items.add(m);
         }
         Map<String, Object> out = new LinkedHashMap<>(Answers.page(items, page, false));
         out.put("loaded", true);
         out.put("scanned", scan.scanned());
-        out.put("truncated", scan.truncated());
+        scan.unread().forEach((reason, count) -> out.put(reason.field(), count));
+        boolean slotCap = scan.slotsReadCut() > 0;
+        out.put("truncated", scan.truncated() || slotCap);
+        if (scan.truncated() || slotCap) {
+            out.put("truncated_reason", scan.truncated()
+                    ? (slotCap ? "block_entity_and_slot_caps" : "block_entity_cap") : "slot_cap");
+        }
+        if (slotCap) {
+            out.put("slots_read_cut", scan.slotsReadCut());
+        }
         return out;
     }
 }
