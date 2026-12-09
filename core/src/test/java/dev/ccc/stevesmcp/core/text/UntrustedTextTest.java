@@ -27,6 +27,11 @@ class UntrustedTextTest {
     }
 
     @Test
+    void loneSurrogatesAreNotReturned() {
+        assertEquals("a b c", UntrustedText.clean("a\uD83Db\uDE00c", 10));
+    }
+
+    @Test
     void doesNotSplitSurrogatePairs() {
         String cut = UntrustedText.clean("\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00", 2);
         assertEquals("\uD83D\uDE00\uD83D\uDE00...", cut);

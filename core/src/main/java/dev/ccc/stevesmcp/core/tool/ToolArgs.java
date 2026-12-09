@@ -1,5 +1,7 @@
 package dev.ccc.stevesmcp.core.tool;
 
+import dev.ccc.stevesmcp.core.text.UntrustedText;
+
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -25,7 +27,7 @@ public final class ToolArgs {
         Map<String, Object> allowed = tool.inputSchema().properties() == null ? Map.of() : tool.inputSchema().properties();
         for (String name : values.keySet()) {
             if (!allowed.containsKey(name)) {
-                throw new ToolArgException("unknown argument: " + name);
+                throw new ToolArgException("unknown argument: " + UntrustedText.clean(name, 40));
             }
         }
         if (tool.inputSchema().required() != null) {
@@ -132,7 +134,7 @@ public final class ToolArgs {
         String full = id.contains(":") ? id : "minecraft:" + id;
         if (!RESOURCE_ID.matcher(full).matches()) {
             throw new ToolArgException(name + " must be a resource id like minecraft:stone, got: "
-                    + (raw.length() > 40 ? raw.substring(0, 40) + "..." : raw));
+                    + UntrustedText.clean(raw, 40));
         }
         return full;
     }

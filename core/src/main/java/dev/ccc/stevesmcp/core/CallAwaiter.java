@@ -1,7 +1,6 @@
 package dev.ccc.stevesmcp.core;
 
 import java.time.Duration;
-import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -32,7 +31,7 @@ public final class CallAwaiter {
             if (cause instanceof Exception ex) {
                 throw ex;
             }
-            throw new IllegalStateException(Objects.toString(cause.getMessage(), cause.getClass().getSimpleName()), cause);
+            throw new IllegalStateException("game-thread task failed", cause);
         }
     }
 }

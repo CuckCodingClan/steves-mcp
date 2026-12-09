@@ -2,6 +2,7 @@ package dev.ccc.stevesmcp.core.tool;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ccc.stevesmcp.core.port.Capability;
 import java.util.List;
@@ -109,6 +110,14 @@ class ToolArgsTest {
                 () -> pos(Map.of("x", 0, "y", 0, "z", 0, "dimension", "Not A Dim!")).position());
         assertThrows(ToolArgException.class, () -> pos(Map.of("x", 0, "y", 0, "z", 0, "dimension", 5)).position());
         assertThrows(ToolArgException.class, () -> pos(Map.of("x", 0, "y", 0)));
+    }
+
+    @Test
+    void invalidIdEchoIsCleanedAndCutAtACodePoint() {
+        String prefix = "a".repeat(38) + "\u202E" + "\uD83D\uDE00";
+        var error = assertThrows(ToolArgException.class,
+                () -> pos(Map.of("x", 0, "y", 0, "z", 0, "dimension", prefix + "overshoot")).position());
+        assertTrue(error.getMessage().endsWith("a".repeat(38) + " \uD83D\uDE00..."));
     }
 
     @Test

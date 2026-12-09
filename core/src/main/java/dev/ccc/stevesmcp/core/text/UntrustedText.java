@@ -25,7 +25,7 @@ public final class UntrustedText {
             int cp = text.codePointAt(i);
             i += Character.charCount(cp);
             boolean control = Character.isISOControl(cp) || Character.getType(cp) == Character.FORMAT
-                    || cp == '\u2028' || cp == '\u2029';
+                    || Character.getType(cp) == Character.SURROGATE || cp == '\u2028' || cp == '\u2029';
             out.appendCodePoint(control ? ' ' : cp);
             count++;
         }
