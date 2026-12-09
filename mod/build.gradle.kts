@@ -23,7 +23,7 @@ neoForge {
             programArguments.add("--nogui")
         }
         create("gameTestServer") {
-            gameTestServer()
+            type = "gameTestServer"
             systemProperty("neoforge.enabledGameTestNamespaces", "stevesmcp")
         }
     }
