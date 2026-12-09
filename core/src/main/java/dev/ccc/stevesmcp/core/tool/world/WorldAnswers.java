@@ -1,0 +1,104 @@
+package dev.ccc.stevesmcp.core.tool.world;
+
+import dev.ccc.stevesmcp.core.port.world.WorldReader;
+import dev.ccc.stevesmcp.core.text.UntrustedText;
+import dev.ccc.stevesmcp.core.tool.Answers;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Maps reader records to answer maps. */
+final class WorldAnswers {
+
+    static final int MAX_NAME = 100;
+
+    private WorldAnswers() {
+    }
+
+    /** {@code item, count}, plus {@code name} + {@code untrusted} for a custom name, plus {@code components}. */
+    static Map<String, Object> stack(WorldReader.StackInfo s) {
+        Map<String, Object> out = Answers.stack(s.item(), s.count());
+        if (s.name() != null && !s.name().isBlank()) {
+            out.put("name", UntrustedText.clean(s.name(), MAX_NAME));
+            out.put("untrusted", true);
+        }
+        if (s.components() != null && !s.components().isEmpty()) {
+            out.put("components", s.components());
+        }
+        return out;
+    }
+
+    static Map<String, Object> slot(WorldReader.Slot slot) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("slot", slot.slot());
+        if (slot.label() != null) {
+            out.put("label", slot.label());
+        }
+        out.putAll(stack(slot.stack()));
+        return out;
+    }
+
+    static List<Map<String, Object>> slots(List<WorldReader.Slot> slots) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (WorldReader.Slot slot : slots) {
+            out.add(slot(slot));
+        }
+        return out;
+    }
+
+    static boolean anyUntrusted(List<List<WorldReader.Slot>> lists) {
+        for (List<WorldReader.Slot> list : lists) {
+            for (WorldReader.Slot s : list) {
+                if (s.stack().name() != null && !s.stack().name().isBlank()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    static Map<String, Object> playerSummary(WorldReader.PlayerSummary p) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("name", p.name());
+        out.put("uuid", p.uuid());
+        out.put("dimension", p.dimension());
+        out.put("x", round(p.x()));
+        out.put("y", round(p.y()));
+        out.put("z", round(p.z()));
+        out.put("game_mode", p.gameMode());
+        out.put("health", round(p.health()));
+        out.put("food", p.food());
+        return out;
+    }
+
+    static Map<String, Object> playerDetail(WorldReader.PlayerDetail d) {
+        Map<String, Object> out = playerSummary(d.summary());
+        out.put("xp_level", d.xpLevel());
+        List<Map<String, Object>> effects = new ArrayList<>();
+        for (WorldReader.Effect e : d.effects()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("effect", e.id());
+            m.put("amplifier", e.amplifier());
+            m.put("duration_ticks", e.durationTicks());
+            effects.add(m);
+        }
+        out.put("effects", effects);
+        if (d.spawn() == null) {
+            out.put("spawn", null);
+        } else {
+            Map<String, Object> s = new LinkedHashMap<>();
+            s.put("dimension", d.spawn().dimension());
+            s.put("x", d.spawn().x());
+            s.put("y", d.spawn().y());
+            s.put("z", d.spawn().z());
+            out.put("spawn", s);
+        }
+        return out;
+    }
+
+    static double round(double value) {
+        return Math.round(value * 100.0) / 100.0;
+    }
+}

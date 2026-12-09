@@ -1,0 +1,97 @@
+package dev.ccc.stevesmcp.core.port.world;
+
+import dev.ccc.stevesmcp.core.port.Page;
+import dev.ccc.stevesmcp.core.tool.BlockPosition;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * What the {@code world} tools need from the game. Called on the server thread only. Methods throw
+ * {@link dev.ccc.stevesmcp.core.tool.ToolNotAvailableException} for "nothing there" (player offline, unknown
+ * dimension, unloaded chunk in a scanned box) and {@link dev.ccc.stevesmcp.core.tool.ToolArgException} for ids that
+ * do not exist (unknown registry or block).
+ */
+public interface WorldReader {
+
+    /** {@code name} is the cleaned custom name or null; {@code components} is null unless detail was asked for. */
+    record StackInfo(String item, long count, String name, Map<String, Object> components) {
+    }
+
+    /** One occupied slot. {@code label} is a name such as {@code head}, or null. */
+    record Slot(int slot, String label, StackInfo stack) {
+    }
+
+    record PlayerSummary(String name, String uuid, String dimension, double x, double y, double z,
+                         String gameMode, double health, int food) {
+    }
+
+    record Effect(String id, int amplifier, int durationTicks) {
+    }
+
+    record Spawn(String dimension, int x, int y, int z) {
+    }
+
+    /** {@code spawn} is null when the player has no respawn point. */
+    record PlayerDetail(PlayerSummary summary, int xpLevel, List<Effect> effects, Spawn spawn) {
+    }
+
+    /** {@code curios} is null when Curios is not read (it is not, in this build). */
+    record PlayerInventory(String player, List<Slot> main, List<Slot> armor, List<Slot> offhand,
+                           List<Slot> enderChest, List<Slot> curios) {
+    }
+
+    record WorldState(String dimension, long gameTime, long dayTime, long day, String weather, String difficulty,
+                      Map<String, String> gameRules) {
+    }
+
+    /** {@code blockEntity} is null when the block has none. */
+    record BlockInfo(String block, Map<String, String> properties, String blockEntity, boolean itemHandler,
+                     boolean fluidHandler, boolean energyHandler) {
+    }
+
+    record BlockHit(int x, int y, int z, String block, Map<String, String> properties) {
+    }
+
+    /** {@code hits} holds at most the limit; {@code totalMatches} counts all matches in the box. */
+    record BlockScan(List<BlockHit> hits, int totalMatches, int scanned) {
+    }
+
+    /** {@code name} is the custom name (untrusted) or null; {@code health} is null for non-living entities. */
+    record EntityInfo(String type, String uuid, String name, double x, double y, double z, double distance,
+                      Double health) {
+    }
+
+    /** {@code entities} holds at most the limit, nearest first; {@code total} counts all matches in range. */
+    record EntityScan(List<EntityInfo> entities, int total) {
+    }
+
+    /** A few alternatives of one ingredient, and the tags it came from when known. */
+    record IngredientInfo(List<String> items, List<String> tags, int alternatives) {
+    }
+
+    record RecipeInfo(String id, String type, List<IngredientInfo> ingredients, String result, int resultCount) {
+    }
+
+    List<PlayerSummary> listPlayers();
+
+    PlayerDetail getPlayer(String name);
+
+    PlayerInventory getPlayerInventory(String name, boolean detail);
+
+    Page<String> listRegistry(String registry, String search, int offset, int limit);
+
+    WorldState worldState(String dimension);
+
+    /** Null when the chunk is not loaded. */
+    BlockInfo getBlock(BlockPosition pos);
+
+    BlockScan queryBlocks(String dimension, int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
+                          String block, int limit);
+
+    /** Null when the chunk of the centre is not loaded. */
+    EntityScan listEntities(BlockPosition center, int radius, String type, int limit);
+
+    /** Every recipe producing {@code item} (optionally of one type), in a stable order. */
+    List<RecipeInfo> recipes(String item, String type);
+}
