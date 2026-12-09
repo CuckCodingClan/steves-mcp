@@ -5,6 +5,7 @@ import dev.ccc.stevesmcp.core.port.ftb.FtbQuestsReader;
 import dev.ccc.stevesmcp.core.port.ftb.TeamRef;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
 import dev.ccc.stevesmcp.core.tool.ftb.FtbText;
+import dev.ccc.stevesmcp.mod.Ids;
 import dev.ftb.mods.ftbquests.quest.BaseQuestFile;
 import dev.ftb.mods.ftbquests.quest.Chapter;
 import dev.ftb.mods.ftbquests.quest.ChapterGroup;
@@ -157,12 +158,12 @@ final class FtbQuestsData implements FtbQuestsReader {
     private static QuestDetail detail(BaseQuestFile file, Quest quest) {
         List<TaskView> tasks = new ArrayList<>();
         for (Task task : quest.getTasks()) {
-            tasks.add(new TaskView(code(task.getId()), task.getType().getTypeId().toString(),
+            tasks.add(new TaskView(code(task.getId()), Ids.text(task.getType().getTypeId()),
                     task.getTitle().getString(), task.getMaxProgress()));
         }
         List<RewardView> rewards = new ArrayList<>();
         for (Reward reward : quest.getRewards()) {
-            rewards.add(new RewardView(reward.getType().getTypeId().toString(), reward.getTitle().getString(),
+            rewards.add(new RewardView(Ids.text(reward.getType().getTypeId()), reward.getTitle().getString(),
                     reward.isTeamReward()));
         }
         List<Ref> deps = new ArrayList<>();

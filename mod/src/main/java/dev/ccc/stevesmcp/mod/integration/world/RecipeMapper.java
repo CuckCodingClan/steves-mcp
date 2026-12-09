@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import dev.ccc.stevesmcp.core.port.world.WorldReader;
+import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -54,8 +55,7 @@ final class RecipeMapper {
         if (result == null || result.isEmpty() || !item.equals(itemId(result))) {
             return null;
         }
-        ResourceLocation typeKey = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
-        String recipeType = typeKey == null ? "unknown" : typeKey.toString();
+        String recipeType = Ids.id(BuiltInRegistries.RECIPE_TYPE, recipe.getType());
         if (type != null && !type.equals(recipeType)) {
             return null;
         }

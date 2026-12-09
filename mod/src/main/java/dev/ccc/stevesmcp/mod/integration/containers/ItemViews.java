@@ -1,6 +1,7 @@
 package dev.ccc.stevesmcp.mod.integration.containers;
 
 import dev.ccc.stevesmcp.core.port.containers.ContainerReader;
+import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.component.DataComponents;
@@ -20,7 +21,7 @@ public final class ItemViews {
     }
 
     public static String itemId(ItemStack stack) {
-        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        return Ids.id(BuiltInRegistries.ITEM, stack.getItem());
     }
 
     /**

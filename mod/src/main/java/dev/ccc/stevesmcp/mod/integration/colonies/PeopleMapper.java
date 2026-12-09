@@ -10,6 +10,7 @@ import com.minecolonies.api.entity.citizen.VisibleCitizenStatus;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.BuildingInfo;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.CitizenInfo;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.Worker;
+import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,7 +24,11 @@ final class PeopleMapper {
     }
 
     static String jobId(ICitizenData c) {
-        return c.getJob() == null ? null : c.getJob().getJobRegistryEntry().getKey().toString();
+        if (c.getJob() == null) {
+            return null;
+        }
+        var entry = c.getJob().getJobRegistryEntry();
+        return entry == null ? Ids.UNREGISTERED + c.getJob().getClass().getName() : Ids.text(entry.getKey());
     }
 
     static CitizenInfo citizen(IColony colony, ICitizenData c) {
@@ -37,7 +42,7 @@ final class PeopleMapper {
         Float health = c.getEntity().map(e -> (Float) e.getHealth()).orElse(null);
         VisibleCitizenStatus status = c.getStatus();
         return new CitizenInfo(c.getId(), c.getName(), c.isFemale(), c.isChild(), jobId(c),
-                work == null ? null : work.getBuildingType().getRegistryName().toString(),
+                work == null ? null : Mc.buildingType(work),
                 work == null ? null : Mc.pos(work.getID()), home == null ? null : Mc.pos(home.getID()), skills,
                 c.getCitizenHappinessHandler().getHappiness(colony, c), health, c.getSaturation(),
                 status == null ? null : status.getTranslationKey(),
@@ -51,7 +56,7 @@ final class PeopleMapper {
             workers.add(new Worker(c.getId(), c.getName()));
         }
         workers.sort((x, y) -> Integer.compare(x.id(), y.id()));
-        return new BuildingInfo(b.getBuildingType().getRegistryName().toString(), b.getSchematicName(),
+        return new BuildingInfo(Mc.buildingType(b), b.getSchematicName(),
                 b.getCustomName(), b.getBuildingLevel(), b.getMaxBuildingLevel(), Mc.pos(b.getID()),
                 b.getStructurePack(), workers, b.isBuilt(), upgrading(colony, b), null);
     }

@@ -2,6 +2,7 @@ package dev.ccc.stevesmcp.mod.integration.world;
 
 import dev.ccc.stevesmcp.core.port.world.WorldReader;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
+import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -49,8 +50,8 @@ final class BlockReader {
         BlockState state = level.getBlockState(pos);
         // CHECK: look at an existing block entity, never create one.
         BlockEntity be = level.getChunkAt(pos).getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK);
-        String beType = be == null ? null : BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType()).toString();
-        return new WorldReader.BlockInfo(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(),
+        String beType = be == null ? null : Ids.id(BuiltInRegistries.BLOCK_ENTITY_TYPE, be.getType());
+        return new WorldReader.BlockInfo(Ids.id(BuiltInRegistries.BLOCK, state.getBlock()),
                 properties(state, false), beType,
                 level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null) != null,
                 level.getCapability(Capabilities.FluidHandler.BLOCK, pos, null) != null,
@@ -87,7 +88,7 @@ final class BlockReader {
                     matches++;
                     if (hits.size() < limit) {
                         hits.add(new WorldReader.BlockHit(x, y, z,
-                                BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(),
+                                Ids.id(BuiltInRegistries.BLOCK, state.getBlock()),
                                 properties(state, true)));
                     }
                 }
@@ -109,7 +110,7 @@ final class BlockReader {
             double dy = e.getY() - (c.y() + 0.5);
             double dz = e.getZ() - (c.z() + 0.5);
             double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            String id = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
+            String id = Ids.id(BuiltInRegistries.ENTITY_TYPE, e.getType());
             if (dist > radius || type != null && !type.equals(id)) {
                 continue;
             }

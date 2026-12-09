@@ -1,6 +1,7 @@
 package dev.ccc.stevesmcp.mod.integration.world;
 
 import dev.ccc.stevesmcp.core.port.world.WorldReader;
+import dev.ccc.stevesmcp.mod.Ids;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.core.Holder;
@@ -20,11 +21,11 @@ final class StackMapper {
     }
 
     static String id(Holder<?> holder) {
-        return holder.unwrapKey().map(key -> key.location().toString()).orElse("unknown");
+        return Ids.id(holder);
     }
 
     static WorldReader.StackInfo map(ItemStack stack, boolean detail) {
-        String item = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        String item = Ids.id(BuiltInRegistries.ITEM, stack.getItem());
         Component custom = stack.get(DataComponents.CUSTOM_NAME);
         String name = custom == null ? null : custom.getString();
         return new WorldReader.StackInfo(item, stack.getCount(), name, detail ? components(stack) : null);

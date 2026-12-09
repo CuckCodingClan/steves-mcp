@@ -24,6 +24,7 @@ import com.refinedmods.refinedstorage.neoforge.api.RefinedStorageNeoForgeApi;
 import dev.ccc.stevesmcp.core.port.refinedstorage.RsReader;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
+import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -229,10 +230,10 @@ public final class RsNetworkReader implements RsReader {
 
     private static String id(com.refinedmods.refinedstorage.api.resource.ResourceKey key) {
         if (key instanceof ItemResource item) {
-            return BuiltInRegistries.ITEM.getKey(item.item()).toString();
+            return Ids.id(BuiltInRegistries.ITEM, item.item());
         }
         if (key instanceof FluidResource fluid) {
-            return BuiltInRegistries.FLUID.getKey(fluid.fluid()).toString();
+            return Ids.id(BuiltInRegistries.FLUID, fluid.fluid());
         }
         return key.toString();
     }

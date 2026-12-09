@@ -2,6 +2,7 @@ package dev.ccc.stevesmcp.mod.integration.mekanism;
 
 import dev.ccc.stevesmcp.core.port.mekanism.MekanismData;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
+import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -40,9 +41,9 @@ final class MekanismBlockScan {
         BlockEntity be = level.getBlockEntity(pos);
         if (!(be instanceof TileEntityMekanism mek)) {
             throw new ToolNotAvailableException("not a Mekanism block: "
-                    + BuiltInRegistries.BLOCK.getKey(state.getBlock()));
+                    + Ids.id(BuiltInRegistries.BLOCK, state.getBlock()));
         }
-        String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+        String blockId = Ids.id(BuiltInRegistries.BLOCK, state.getBlock());
 
         MekanismData.Multiblock multiblock = MekanismMultiblockScan.read(be);
         List<MekanismData.EnergyContainer> energy = new ArrayList<>();
@@ -63,7 +64,7 @@ final class MekanismBlockScan {
                 for (int i = 0; i < itemSlots && items.size() < MAX_SLOTS_LISTED; i++) {
                     ItemStack stack = handler.getStackInSlot(i);
                     if (!stack.isEmpty()) {
-                        items.add(new MekanismData.ItemSlot(i, BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
+                        items.add(new MekanismData.ItemSlot(i, Ids.id(BuiltInRegistries.ITEM, stack.getItem()),
                                 stack.getCount(), handler.getSlotLimit(i), customName(stack)));
                     }
                 }
@@ -73,7 +74,7 @@ final class MekanismBlockScan {
         MekanismData.Bin bin = null;
         if (be instanceof TileEntityBin b) {
             var slot = b.getBinSlot();
-            String locked = slot.isLocked() ? BuiltInRegistries.ITEM.getKey(slot.getLockStack().getItem()).toString() : null;
+            String locked = slot.isLocked() ? Ids.id(BuiltInRegistries.ITEM, slot.getLockStack().getItem()) : null;
             bin = new MekanismData.Bin(slot.isLocked(), locked, b.getTier().getStorage());
         }
         MekanismData.Progress progress = null;
@@ -120,7 +121,7 @@ final class MekanismBlockScan {
 
     static MekanismData.FluidTank fluid(FluidStack stack, long capacity) {
         return new MekanismData.FluidTank(stack.isEmpty() ? null
-                : BuiltInRegistries.FLUID.getKey(stack.getFluid()).toString(), stack.getAmount(), capacity);
+                : Ids.id(BuiltInRegistries.FLUID, stack.getFluid()), stack.getAmount(), capacity);
     }
 
     /** The capability from the null side, else from the first side that has one (sided machines). */

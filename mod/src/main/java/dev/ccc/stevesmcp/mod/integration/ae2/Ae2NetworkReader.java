@@ -26,6 +26,7 @@ import appeng.me.cells.BasicCellInventory;
 import dev.ccc.stevesmcp.core.port.ae2.Ae2Reader;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
+import dev.ccc.stevesmcp.mod.Ids;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.ArrayList;
 import java.util.List;
@@ -129,14 +130,28 @@ final class Ae2NetworkReader implements Ae2Reader {
         if (type == AEKeyType.fluids()) {
             return KIND_FLUID;
         }
-        return type.getId().getPath().contains("chemical") ? KIND_CHEMICAL : KIND_OTHER;
+        return typeId(key).contains("chemical") ? KIND_CHEMICAL : KIND_OTHER;
+    }
+
+    /** The key's id; null-safe for keys whose object is missing from its registry. */
+    private static String keyId(AEKey key) {
+        try {
+            return Ids.text(key.getId());
+        } catch (RuntimeException e) {
+            return Ids.UNREGISTERED + key.getClass().getName();
+        }
+    }
+
+    private static String typeId(AEKey key) {
+        AEKeyType type = key.getType();
+        return type == null ? Ids.UNREGISTERED + "null" : Ids.text(type.getId());
     }
 
     private static String name(AEKey key) {
         try {
             return key.getDisplayName().getString();
         } catch (RuntimeException e) {
-            return key.getId().toString();
+            return keyId(key);
         }
     }
 
@@ -253,7 +268,7 @@ final class Ae2NetworkReader implements Ae2Reader {
             if (amount <= 0) {
                 continue;
             }
-            keys.add(new StoredKey(kind(key), key.getType().getId().toString(), key.getId().toString(), amount,
+            keys.add(new StoredKey(kind(key), typeId(key), keyId(key), amount,
                     key.hasComponents(), () -> name(key), () -> crafting.isCraftable(key)));
         }
         return keys;
@@ -269,7 +284,7 @@ final class Ae2NetworkReader implements Ae2Reader {
         AEKey firstStored = null;
         for (Object2LongMap.Entry<AEKey> entry : grid.getStorageService().getCachedInventory()) {
             AEKey key = entry.getKey();
-            if (entry.getLongValue() > 0 && kind(key).equals(kind) && key.getId().toString().equals(id)) {
+            if (entry.getLongValue() > 0 && kind(key).equals(kind) && keyId(key).equals(id)) {
                 sum += entry.getLongValue();
                 variants++;
                 components |= key.hasComponents();
@@ -314,7 +329,7 @@ final class Ae2NetworkReader implements Ae2Reader {
         ICraftingService crafting = grid.getCraftingService();
         List<CraftableKey> out = new ArrayList<>();
         for (AEKey key : crafting.getCraftables(AEKeyFilter.none())) {
-            out.add(new CraftableKey(kind(key), key.getType().getId().toString(), key.getId().toString(),
+            out.add(new CraftableKey(kind(key), typeId(key), keyId(key),
                     () -> name(key), () -> crafting.getCraftingFor(key).size()));
         }
         return out;
@@ -332,7 +347,7 @@ final class Ae2NetworkReader implements Ae2Reader {
             Job job = null;
             if (status != null) {
                 AEKey what = status.crafting().what();
-                job = new Job(kind(what), what.getType().getId().toString(), what.getId().toString(),
+                job = new Job(kind(what), typeId(what), keyId(what),
                         () -> name(what), status.crafting().amount(), status.totalItems(), status.progress(),
                         status.elapsedTimeNanos());
             }

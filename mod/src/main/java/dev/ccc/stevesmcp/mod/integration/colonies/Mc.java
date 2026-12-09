@@ -1,7 +1,9 @@
 package dev.ccc.stevesmcp.mod.integration.colonies;
 
+import com.minecolonies.api.colony.buildings.IBuilding;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.ItemCount;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.Pos;
+import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,7 +24,13 @@ final class Mc {
     }
 
     static String itemId(ItemStack stack) {
-        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        return Ids.id(BuiltInRegistries.ITEM, stack.getItem());
+    }
+
+    /** The building type id; null-safe for an entry missing from the registry. */
+    static String buildingType(IBuilding b) {
+        var type = b.getBuildingType();
+        return type == null ? Ids.UNREGISTERED + b.getClass().getName() : Ids.text(type.getRegistryName());
     }
 
     /** Adds the stack to the map by item id; empty stacks are skipped. */

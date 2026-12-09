@@ -2,6 +2,7 @@ package dev.ccc.stevesmcp.mod.integration.mekanism;
 
 import dev.ccc.stevesmcp.core.port.mekanism.MekanismData;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
+import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +25,7 @@ final class MekanismQioScan {
     private static QIOFrequency frequency(BlockEntity be) {
         if (!(be instanceof IQIOFrequencyHolder holder)) {
             throw new ToolNotAvailableException("not a QIO block: "
-                    + BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType()));
+                    + Ids.id(BuiltInRegistries.BLOCK_ENTITY_TYPE, be.getType()));
         }
         QIOFrequency f = holder.getQIOFrequency();
         if (f == null || !f.isValid() || f.isRemoved()) {
@@ -40,7 +41,7 @@ final class MekanismQioScan {
             QIODriveData.QIODriveKey key = d.getKey();
             BlockPos at = key.holder().getBlockPos();
             ItemStack stack = key.getDriveStack();
-            drives.add(new MekanismData.QioDrive(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
+            drives.add(new MekanismData.QioDrive(Ids.id(BuiltInRegistries.ITEM, stack.getItem()),
                     at.getX(), at.getY(), at.getZ(), key.driveSlot(), d.getTotalCount(), d.getCountCapacity(),
                     d.getTotalTypes(), d.getTypeCapacity()));
         }
@@ -55,7 +56,7 @@ final class MekanismQioScan {
         for (Map.Entry<HashedItem, QIOFrequency.QIOItemTypeData> e : f.getItemDataMap().entrySet()) {
             ItemStack template = e.getKey().getInternalStack();
             String name = MekanismBlockScan.customName(template);
-            stacks.add(new MekanismData.QioStack(BuiltInRegistries.ITEM.getKey(template.getItem()).toString(),
+            stacks.add(new MekanismData.QioStack(Ids.id(BuiltInRegistries.ITEM, template.getItem()),
                     e.getValue().getCount(), name));
         }
         return new MekanismData.QioItems(true, f.getName(), stacks);

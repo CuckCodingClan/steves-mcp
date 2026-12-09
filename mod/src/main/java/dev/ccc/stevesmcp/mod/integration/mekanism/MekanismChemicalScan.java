@@ -1,6 +1,7 @@
 package dev.ccc.stevesmcp.mod.integration.mekanism;
 
 import dev.ccc.stevesmcp.core.port.mekanism.MekanismData;
+import dev.ccc.stevesmcp.mod.Ids;
 import java.util.List;
 import mekanism.api.chemical.ChemicalStack;
 import mekanism.api.chemical.IChemicalHandler;
@@ -33,8 +34,7 @@ final class MekanismChemicalScan {
     }
 
     static MekanismData.ChemicalTank tank(ChemicalStack stack, long capacity) {
-        String id = stack.isEmpty() ? null
-                : stack.getChemicalHolder().unwrapKey().map(k -> k.location().toString()).orElse("unknown");
+        String id = stack.isEmpty() ? null : Ids.id(stack.getChemicalHolder());
         return new MekanismData.ChemicalTank(id, stack.getAmount(), capacity);
     }
 }

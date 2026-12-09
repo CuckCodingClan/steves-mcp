@@ -86,7 +86,7 @@ final class RequestMapper {
             at = r.getRequester().getLocation().getInDimensionLocation();
             IBuilding b = colony.getServerBuildingManager().getBuilding(at);
             if (b != null) {
-                building = b.getBuildingType().getRegistryName().toString();
+                building = Mc.buildingType(b);
             }
         } catch (RuntimeException e) {
             // keep what we have

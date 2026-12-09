@@ -5,6 +5,7 @@ import dev.ccc.stevesmcp.core.port.containers.KnownAggregators;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import dev.ccc.stevesmcp.core.tool.ToolArgException;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
+import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
@@ -62,7 +63,7 @@ public final class NeoForgeContainerReader implements ContainerReader {
         }
         BlockState state = level.getBlockState(pos);
         BlockEntity be = level.getBlockEntity(pos);
-        String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+        String blockId = Ids.id(BuiltInRegistries.BLOCK, state.getBlock());
         Direction side = sideName == null ? null : Direction.byName(sideName);
         String usedSide = sideName;
         IItemHandler items = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, be, side);
@@ -90,7 +91,7 @@ public final class NeoForgeContainerReader implements ContainerReader {
         if (fluids != null) {
             for (int t = 0; t < Math.min(fluids.getTanks(), 64); t++) {
                 FluidStack f = fluids.getFluidInTank(t);
-                tanks.add(new TankView(t, f.isEmpty() ? null : BuiltInRegistries.FLUID.getKey(f.getFluid()).toString(),
+                tanks.add(new TankView(t, f.isEmpty() ? null : Ids.id(BuiltInRegistries.FLUID, f.getFluid()),
                         f.getAmount(), fluids.getTankCapacity(t)));
             }
         }
@@ -148,7 +149,7 @@ public final class NeoForgeContainerReader implements ContainerReader {
                         && state.getValue(ChestBlock.TYPE) == ChestType.LEFT) {
                     continue; // double chest: the RIGHT half reports the combined inventory once
                 }
-                String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+                String blockId = Ids.id(BuiltInRegistries.BLOCK, state.getBlock());
                 if (KnownAggregators.isAggregator(blockId)) {
                     continue;
                 }

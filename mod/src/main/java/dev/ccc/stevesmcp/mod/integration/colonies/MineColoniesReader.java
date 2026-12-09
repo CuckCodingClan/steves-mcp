@@ -13,6 +13,7 @@ import com.minecolonies.api.tileentities.AbstractTileEntityRack;
 import dev.ccc.stevesmcp.core.port.Page;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.*;
+import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -101,7 +102,7 @@ final class MineColoniesReader implements ColonyReader {
     private List<IBuilding> sortedBuildings(IColony c, String typeFilter) {
         List<IBuilding> all = new ArrayList<>();
         for (IBuilding b : c.getServerBuildingManager().getBuildings().values()) {
-            String type = b.getBuildingType().getRegistryName().toString();
+            String type = Mc.buildingType(b);
             if (typeFilter.isEmpty() || type.toLowerCase(Locale.ROOT).contains(typeFilter)) {
                 all.add(b);
             }
@@ -215,7 +216,7 @@ final class MineColoniesReader implements ColonyReader {
         } catch (RuntimeException e) {
             // unknown branch: leave null
         }
-        return new ResearchInfo(r.getId().toString(), r.getBranch().toString(), r.getDepth(), r.getState().name(),
+        return new ResearchInfo(Ids.text(r.getId()), Ids.text(r.getBranch()), r.getDepth(), r.getState().name(),
                 r.getProgress(), required);
     }
 
@@ -223,7 +224,7 @@ final class MineColoniesReader implements ColonyReader {
     public ResearchStatus research(ColonyKey key) {
         ILocalResearchTree tree = lookup.find(key).getResearchManager().getResearchTree();
         List<String> done = new ArrayList<>();
-        tree.getCompletedList().forEach(id -> done.add(id.toString()));
+        tree.getCompletedList().forEach(id -> done.add(Ids.text(id)));
         List<ResearchInfo> running = new ArrayList<>();
         for (ILocalResearch r : tree.getResearchInProgress()) {
             running.add(research(r));
