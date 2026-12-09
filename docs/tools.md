@@ -93,16 +93,22 @@ count only active drives and storage blocks; an external storage block is not co
 
 ## MineColonies (`minecolonies`)
 
+Colony ids are only unique per dimension in MineColonies, so every tool that takes `colony` also
+takes an optional `dimension`; it is needed only when the id exists in several dimensions (the
+answer says so). Colony, citizen, building and requester names are player-written: cleaned, and the
+answers carry `"untrusted": true`. Nothing is loaded or created: colonies are read from existing
+save data only. A colony id that does not exist answers "not available", pointing at `colony_list`.
+
 | Tool | Arguments | Returns |
 |---|---|---|
-| `colony_list` | none | colonies: id, name, dimension, town hall position, owner, citizen count, happiness |
-| `colony_info` | `colony` (id) | overview: citizens, max citizens, happiness and its factors, raids, research in progress, number of buildings, open requests and work orders |
-| `colony_citizens` | `colony`, optional `job`, `offset`, `limit` | citizens: name, job, workplace, level/skills, happiness, health, saturation, current status, whether idle or sick |
-| `colony_buildings` | `colony`, optional `type`, `offset`, `limit` | buildings: type, level, max level, position, style, assigned workers, whether built, upgrading or damaged |
-| `colony_building` | `colony`, position | one building in detail: workers, settings, stored items in its racks, open requests of the building |
-| `colony_requests` | `colony`, optional `state` (`open`, `in_progress`, `all`), `offset`, `limit` | requests: what is requested, amount, requester, state, and what is missing to fulfil it |
-| `colony_work_orders` | `colony` | builder work orders: building, target level, assigned builder, progress, missing resources |
-| `colony_research` | `colony` | finished and running research, with progress |
+| `colony_list` | optional `offset`, `limit` | colonies: id, name, dimension, town hall position, owner, citizen count, happiness |
+| `colony_info` | `colony`, optional `dimension` | overview: citizens, max citizens, style, active, under attack, raided, day, happiness factors (modifier name and number of citizens), number of buildings, open requests and work orders, research in progress |
+| `colony_citizens` | `colony`, optional `dimension`, `job`, `offset`, `limit` | citizens: name, job id, workplace, home, skill levels, happiness, health (`null` when the citizen entity is not loaded), saturation, status, `job_status` (`IDLE`, `WORKING`, `STUCK`), sick, asleep, position. `job` is a text filter on the job id |
+| `colony_buildings` | `colony`, optional `dimension`, `type`, `offset`, `limit` | buildings: type, schematic, name, level, max level, position, style, assigned workers, built, upgrading (an upgrade work order exists), `damaged` (always `null`: MineColonies has no such flag) |
+| `colony_building` | `colony`, optional `dimension`, `x`, `y`, `z` of the hut | the building as above plus items stored in its racks (loaded racks only; `racks_not_loaded` counts the rest) and its open requests. `settings` is `null`: not read yet |
+| `colony_requests` | `colony`, optional `dimension`, `state` (`open` default, `in_progress`, `all`), `offset`, `limit` | requests: state, kind, requester (name, building type, position), description, requested stacks, amount, and `missing` (the request's stack or description while it is not fulfilled; MineColonies reports no delivered amount) |
+| `colony_work_orders` | `colony`, optional `dimension`, `offset`, `limit` | work orders: type, building, position, current and target level, claimed builder, stage, `missing` resources (needed, available, in delivery); `missing` is `null` with a `missing_note` when unclaimed or when MineColonies internals changed |
+| `colony_research` | `colony`, optional `dimension` | finished research ids (first 100, with the total) and running research with progress and required time |
 
 ## FTB Teams, Chunks and Quests (`ftbteams`, `ftbchunks`, `ftbquests`)
 

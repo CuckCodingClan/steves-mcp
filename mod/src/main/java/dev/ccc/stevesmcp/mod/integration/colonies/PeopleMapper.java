@@ -1,0 +1,69 @@
+package dev.ccc.stevesmcp.mod.integration.colonies;
+
+import com.minecolonies.api.colony.ICitizenData;
+import com.minecolonies.api.colony.IColony;
+import com.minecolonies.api.colony.buildings.IBuilding;
+import com.minecolonies.api.colony.workorders.IServerWorkOrder;
+import com.minecolonies.api.colony.workorders.WorkOrderType;
+import com.minecolonies.api.entity.citizen.Skill;
+import com.minecolonies.api.entity.citizen.VisibleCitizenStatus;
+import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.BuildingInfo;
+import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.CitizenInfo;
+import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.Worker;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+
+/** Maps MineColonies citizens and buildings (server classes only) to port records. */
+final class PeopleMapper {
+
+    private PeopleMapper() {
+    }
+
+    static String jobId(ICitizenData c) {
+        return c.getJob() == null ? null : c.getJob().getJobRegistryEntry().getKey().toString();
+    }
+
+    static CitizenInfo citizen(IColony colony, ICitizenData c) {
+        IBuilding work = c.getWorkBuilding();
+        IBuilding home = c.getHomeBuilding();
+        Map<String, Integer> skills = new LinkedHashMap<>();
+        for (Skill s : Skill.values()) {
+            skills.put(s.name(), c.getCitizenSkillHandler().getLevel(s));
+        }
+        // Health lives on the entity only; null when the citizen is not loaded.
+        Float health = c.getEntity().map(e -> (Float) e.getHealth()).orElse(null);
+        VisibleCitizenStatus status = c.getStatus();
+        return new CitizenInfo(c.getId(), c.getName(), c.isFemale(), c.isChild(), jobId(c),
+                work == null ? null : work.getBuildingType().getRegistryName().toString(),
+                work == null ? null : Mc.pos(work.getID()), home == null ? null : Mc.pos(home.getID()), skills,
+                c.getCitizenHappinessHandler().getHappiness(colony, c), health, c.getSaturation(),
+                status == null ? null : status.getTranslationKey(),
+                c.getJobStatus() == null ? null : c.getJobStatus().name(),
+                c.getCitizenDiseaseHandler().isSick(), c.isAsleep(), Mc.pos(c.getLastPosition()));
+    }
+
+    static BuildingInfo building(IColony colony, IBuilding b) {
+        List<Worker> workers = new ArrayList<>();
+        for (ICitizenData c : b.getAllAssignedCitizen()) {
+            workers.add(new Worker(c.getId(), c.getName()));
+        }
+        workers.sort((x, y) -> Integer.compare(x.id(), y.id()));
+        return new BuildingInfo(b.getBuildingType().getRegistryName().toString(), b.getSchematicName(),
+                b.getCustomName(), b.getBuildingLevel(), b.getMaxBuildingLevel(), Mc.pos(b.getID()),
+                b.getStructurePack(), workers, b.isBuilt(), upgrading(colony, b), null);
+    }
+
+    /** An upgrade work order exists for the hut. (MineColonies has no "upgrading" flag; this is the closest.) */
+    private static boolean upgrading(IColony colony, IBuilding b) {
+        BlockPos id = b.getID();
+        for (IServerWorkOrder w : colony.getWorkManager().getWorkOrders().values()) {
+            if (w.getWorkOrderType() == WorkOrderType.UPGRADE && id.equals(w.getLocation())) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
