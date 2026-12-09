@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ccc.stevesmcp.core.port.Capability;
 import dev.ccc.stevesmcp.core.port.refinedstorage.RsReader;
+import dev.ccc.stevesmcp.core.port.refinedstorage.RsReader.Craftable;
+import dev.ccc.stevesmcp.core.port.refinedstorage.RsReader.Stored;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import dev.ccc.stevesmcp.core.tool.ToolArgException;
 import dev.ccc.stevesmcp.core.tool.ToolArgs;

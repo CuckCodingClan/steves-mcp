@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ccc.stevesmcp.core.port.ae2.Ae2Reader;
+import dev.ccc.stevesmcp.core.port.ae2.Ae2Reader.StoredKey;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import dev.ccc.stevesmcp.core.tool.ToolArgException;
 import dev.ccc.stevesmcp.core.tool.ToolArgs;

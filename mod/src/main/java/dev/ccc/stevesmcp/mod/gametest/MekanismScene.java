@@ -42,7 +42,7 @@ final class MekanismScene {
 
     @SuppressWarnings("unchecked")
     static void readBin(GameTestHelper helper) {
-        helper.setBlock(POS, MekanismBlocks.BASIC_BIN.getBlock());
+        helper.setBlock(POS, MekanismBlocks.BASIC_BIN.defaultBlockState());
         TileEntityBin bin = helper.getBlockEntity(POS);
         // 3000 is far above a stack of 64 and below the basic bin's 4096.
         bin.getBinSlot().setStack(new ItemStack(Items.COBBLESTONE, 3000));
@@ -59,7 +59,7 @@ final class MekanismScene {
 
     @SuppressWarnings("unchecked")
     static void readEnergyCube(GameTestHelper helper) {
-        helper.setBlock(POS, MekanismBlocks.BASIC_ENERGY_CUBE.getBlock());
+        helper.setBlock(POS, MekanismBlocks.BASIC_ENERGY_CUBE.defaultBlockState());
         IStrictEnergyHandler energy = helper.getLevel().getCapability(Capabilities.STRICT_ENERGY.block(),
                 helper.absolutePos(POS), null);
         helper.assertTrue(energy != null, "the energy cube has no strict energy handler");

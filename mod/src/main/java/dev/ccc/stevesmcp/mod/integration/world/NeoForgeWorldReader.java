@@ -139,7 +139,7 @@ public final class NeoForgeWorldReader implements WorldReader {
         }
         String needle = search == null ? "" : search.toLowerCase(Locale.ROOT);
         List<String> ids = new ArrayList<>();
-        for (ResourceLocation key : ((Registry) registry).keySet()) {
+        for (ResourceLocation key : ((Registry<?>) registry).keySet()) {
             String s = key.toString();
             if (needle.isEmpty() || s.contains(needle)) {
                 ids.add(s);
