@@ -257,4 +257,42 @@ class Ae2ToolsTest {
         assertEquals(false, a.get("untrusted"));
         assertTrue(((List<?>) a.get("jobs")).isEmpty());
     }
+
+    @Test
+    void aCraftableWhosePatternLookupThrowsIsSkipped() {
+        Skipped.take();
+        reader.craftables.add(new Ae2Reader.CraftableKey("item", "ae2:i", "minecraft:a", () -> "A", () -> 1));
+        reader.craftables.add(new Ae2Reader.CraftableKey("item", "ae2:i", "oddmod:b", () -> "B", () -> {
+            throw new NoClassDefFoundError("oddmod/Thing");
+        }));
+        Map<String, Object> a = call(Ae2Tools.LIST_CRAFTABLES, Map.of());
+        assertEquals(List.of("minecraft:a"), items(a).stream().map(m -> m.get("item")).toList());
+        assertEquals(1, Skipped.take());
+    }
+
+    @Test
+    void craftableFilterTreatsAFailingLookupAsNotCraftableAndCountsIt() {
+        Skipped.take();
+        reader.keys.add(key("item", "minecraft:stone", 10, false, true));
+        reader.keys.add(new StoredKey("item", "ae2:i", "oddmod:broken", 5, false, () -> "Broken", () -> {
+            throw new IllegalStateException("not registered");
+        }));
+        Map<String, Object> a = call(Ae2Tools.LIST_ITEMS, Map.of("craftable", true));
+        assertEquals(List.of("minecraft:stone"), items(a).stream().map(m -> m.get("item")).toList());
+        assertEquals(1, Skipped.take());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aJobWhoseNameThrowsIsSkippedButItsCpuIsListed() {
+        Skipped.take();
+        reader.cpus.add(new Ae2Reader.Cpu(null, true, 1024, 0, "ANY", new Ae2Reader.Job("item", "ae2:i",
+                "oddmod:x", () -> {
+                    throw new IllegalStateException("no name");
+                }, 1, 1, 0, 0)));
+        Map<String, Object> a = call(Ae2Tools.CRAFTING_JOBS, Map.of());
+        assertEquals(1, ((List<Map<String, Object>>) a.get("cpus")).size());
+        assertTrue(((List<?>) a.get("jobs")).isEmpty());
+        assertEquals(1, Skipped.take());
+    }
 }
