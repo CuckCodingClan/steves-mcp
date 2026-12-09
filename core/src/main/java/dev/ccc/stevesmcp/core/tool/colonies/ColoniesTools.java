@@ -29,8 +29,10 @@ public final class ColoniesTools implements ToolGroup {
 
     static final int MAX_NAME = 100;
     static final int MAX_TEXT = 200;
-    /** Cap on the lists inside one answer (items of a request, stored items, research ids, settings). */
-    static final int MAX_INNER = 100;
+    private static final int MAX_RESEARCH = 100;
+    private static final int MAX_STORED_ITEMS = 30;
+    private static final int MAX_MISSING = 20;
+    private static final int DEFAULT_LIMIT = 25;
 
     private static final Map<String, Object> COLONY = Schemas.integer(1, Integer.MAX_VALUE,
             "Colony id, from colony_list.");
@@ -38,32 +40,37 @@ public final class ColoniesTools implements ToolGroup {
             "Dimension of the colony. Needed only when the id exists in several dimensions (ids are per dimension).");
 
     public static final ToolDescriptor COLONY_LIST = new ToolDescriptor("colony_list",
-            "Colonies on the server: id, name, dimension, town hall position, owner, citizen count, happiness. "
-                    + "Names are player-written and marked untrusted.",
-            ToolDescriptor.schema(Schemas.paging(), List.of()), Capability.COLONIES);
+            "Find MineColonies colonies: id, dimension, town hall, owner, citizen count and happiness (0–10). "
+                    + "Call first for the colony id; filter by exact player name with owner. Next: colony_info.",
+            ToolDescriptor.schema(Schemas.merge(Schemas.props("owner", Schemas.string(16,
+                    "Player name of the owner (exact, case-insensitive).")), pageSchema(DEFAULT_LIMIT)), List.of()),
+            Capability.COLONIES);
 
     public static final ToolDescriptor COLONY_INFO = new ToolDescriptor("colony_info",
-            "Overview of one colony: citizens, max citizens, happiness and its factors, attack and raid state, "
-                    + "research in progress, number of buildings, open requests and work orders.",
+            "Colony overview (id from colony_list): citizens/max, happiness factors, attack/raid state, research, "
+                    + "and counts of buildings, open requests and work orders. Next: colony_requests for needs, "
+                    + "colony_work_orders for construction, or colony_citizens for idle or sick workers.",
             ToolDescriptor.schema(Schemas.props("colony", COLONY, "dimension", DIM), List.of("colony")), Capability.COLONIES);
 
     public static final ToolDescriptor COLONY_CITIZENS = new ToolDescriptor("colony_citizens",
-            "Citizens of a colony: name, job, workplace, skill levels, happiness, health (null when the citizen "
-                    + "is not loaded), saturation, status, job status, sick. Optional job filter (text in the job id).",
+            "Paged citizens: name, job, job_status (IDLE, WORKING, STUCK), happiness (0–10), status, sickness "
+                    + "and workplace type. Filter by job id text (e.g. builder). detail: true adds skills, health "
+                    + "(null if unloaded), saturation and positions. Get the colony id from colony_list.",
             ToolDescriptor.schema(Schemas.merge(Schemas.props("colony", COLONY, "dimension", DIM,
-                    "job", Schemas.string(64, "Only citizens whose job id contains this text, e.g. builder.")),
-                    Schemas.paging()), List.of("colony")), Capability.COLONIES);
+                    "job", Schemas.string(64, "Only citizens whose job id contains this text, e.g. builder."),
+                    "detail", Schemas.bool("Include skills, health, saturation and position details; default false.")),
+                    pageSchema(DEFAULT_LIMIT)), List.of("colony")), Capability.COLONIES);
 
     public static final ToolDescriptor COLONY_BUILDINGS = new ToolDescriptor("colony_buildings",
-            "Buildings of a colony: type, level, max level, position, style, assigned workers, built, upgrading, "
-                    + "damaged (null when MineColonies has no such flag). Optional type filter (text in the type id).",
+            "Paged buildings: type, current/max level, hut position, workers, built and upgrading. "
+                    + "Filter by building type id text (e.g. warehouse). Use the hut x/y/z with colony_building.",
             ToolDescriptor.schema(Schemas.merge(Schemas.props("colony", COLONY, "dimension", DIM,
                     "type", Schemas.string(64, "Only buildings whose type id contains this text, e.g. warehouse.")),
-                    Schemas.paging()), List.of("colony")), Capability.COLONIES);
+                    pageSchema(DEFAULT_LIMIT)), List.of("colony")), Capability.COLONIES);
 
     public static final ToolDescriptor COLONY_BUILDING = new ToolDescriptor("colony_building",
-            "One building of a colony by the position of its hut block: workers, settings, items stored in its "
-                    + "racks (only loaded racks), open requests of the building.",
+            "One building at hut x/y/z from colony_buildings: workers, stored items (counts from loaded racks "
+                    + "only) and open requests. Use colony_requests for the full request list.",
             ToolDescriptor.schema(Schemas.props("colony", COLONY, "dimension", DIM,
                     "x", Schemas.integer(-Schemas.COORDINATE_LIMIT, Schemas.COORDINATE_LIMIT, "Hut block X."),
                     "y", Schemas.integer(Schemas.MIN_Y, Schemas.MAX_Y, "Hut block Y."),
@@ -71,22 +78,24 @@ public final class ColoniesTools implements ToolGroup {
                     List.of("colony", "x", "y", "z")), Capability.COLONIES);
 
     public static final ToolDescriptor COLONY_REQUESTS = new ToolDescriptor("colony_requests",
-            "Requests in the colony's request manager: state, requester (building type and position, or citizen), "
-                    + "what is requested, amount and what is missing (the request's stack or description while it "
-                    + "is not fulfilled). state: open (default), in_progress, all.",
+            "What the colony is waiting for: requester, requested stacks (item id and count), tag or description. "
+                    + "state: open (default), in_progress or all. group_by: item sums matching nonterminal requests "
+                    + "that name one item id. Builder materials: colony_work_orders.",
             ToolDescriptor.schema(Schemas.merge(Schemas.props("colony", COLONY, "dimension", DIM,
-                    "state", Schemas.enumOf(List.of("open", "in_progress", "all"),
-                            "Which requests. Default open.")), Schemas.paging()), List.of("colony")),
-            Capability.COLONIES);
+                    "state", Schemas.enumOf(List.of("open", "in_progress", "all"), "Request state filter; default open."),
+                    "group_by", Schemas.enumOf(List.of("none", "item"), "Return request rows (default) or totals by item.")),
+                    pageSchema(DEFAULT_LIMIT)), List.of("colony")), Capability.COLONIES);
 
     public static final ToolDescriptor COLONY_WORK_ORDERS = new ToolDescriptor("colony_work_orders",
-            "Work orders of a colony (build, upgrade, repair, remove): building, levels, assigned builder, stage "
-                    + "and the resources the builder still needs (null with a note if that cannot be read).",
-            ToolDescriptor.schema(Schemas.merge(Schemas.props("colony", COLONY, "dimension", DIM), Schemas.paging()),
+            "Construction jobs: building, current/target level, assigned builder, stage and items still short "
+                    + "(counts needed, available and in delivery). missing is null with a note when unavailable. "
+                    + "For other colony needs call colony_requests.",
+            ToolDescriptor.schema(Schemas.merge(Schemas.props("colony", COLONY, "dimension", DIM), pageSchema(10)),
                     List.of("colony")), Capability.COLONIES);
 
     public static final ToolDescriptor COLONY_RESEARCH = new ToolDescriptor("colony_research",
-            "Finished research (ids, at most " + MAX_INNER + " listed) and running research with progress.",
+            "Running research with branch and progress versus required_time (MineColonies research steps), "
+                    + "plus finished research ids (first 100 and total). Get the colony id from colony_list.",
             ToolDescriptor.schema(Schemas.props("colony", COLONY, "dimension", DIM), List.of("colony")), Capability.COLONIES);
 
     private final ColonyReader reader;
@@ -121,7 +130,7 @@ public final class ColoniesTools implements ToolGroup {
                 default -> throw new IllegalStateException("no handler for tool " + toolName);
             };
         } catch (ColonyNotFoundException e) {
-            throw new ToolNotAvailableException(e.getMessage() + "; see colony_list");
+            throw new ToolNotAvailableException(e.getMessage() + "; call colony_list for valid colony ids and dimensions");
         }
     }
 
@@ -129,9 +138,23 @@ public final class ColoniesTools implements ToolGroup {
         return new ColonyKey(args.requiredInt("colony", 1, Integer.MAX_VALUE), args.optionalResourceId("dimension", null));
     }
 
+    private static Map<String, Object> pageSchema(int defaultLimit) {
+        return Schemas.props("offset", Schemas.integer(0, Integer.MAX_VALUE, "Zero-based row offset; default 0."),
+                "limit", Schemas.integer(1, Paging.MAX_LIMIT, "Maximum rows to return; default " + defaultLimit + "."));
+    }
+
+    private static Paging paging(ToolArgs args, int defaultLimit) {
+        return new Paging(args.optionalInt("offset", 0, 0, Integer.MAX_VALUE),
+                args.optionalInt("limit", defaultLimit, 1, Paging.MAX_LIMIT));
+    }
+
     private Map<String, Object> list(ToolArgs args) {
-        Paging paging = args.paging();
-        Page<ColonySummary> page = Page.of(reader.colonies(), paging.offset(), paging.limit());
+        String owner = args.optionalString("owner", null, 16);
+        if (owner != null && !owner.matches("[A-Za-z0-9_]{1,16}")) {
+            throw new dev.ccc.stevesmcp.core.tool.ToolArgException("owner must be a Minecraft player name");
+        }
+        Paging paging = paging(args, DEFAULT_LIMIT);
+        Page<ColonySummary> page = reader.colonies(owner, paging.offset(), paging.limit());
         List<Map<String, Object>> items = new ArrayList<>();
         for (ColonySummary c : page.items()) {
             items.add(summary(c));
@@ -155,6 +178,7 @@ public final class ColoniesTools implements ToolGroup {
         out.put("happiness_factors", factors);
         out.put("buildings", o.buildings());
         out.put("open_requests", o.openRequests());
+        truncated(out, o.requestTruncatedReason());
         out.put("work_orders", o.workOrders());
         List<Map<String, Object>> research = new ArrayList<>();
         for (ResearchInfo r : o.researchInProgress()) {
@@ -168,24 +192,28 @@ public final class ColoniesTools implements ToolGroup {
     private Map<String, Object> citizens(ToolArgs args) {
         ColonyKey colony = colony(args);
         String job = args.optionalString("job", "", 64).strip().toLowerCase(Locale.ROOT);
-        Paging paging = args.paging();
-        Page<CitizenInfo> page = reader.citizens(colony, job, paging.offset(), paging.limit());
+        boolean detail = args.optionalBoolean("detail", false);
+        Paging paging = paging(args, DEFAULT_LIMIT);
+        Page<CitizenInfo> page = reader.citizens(colony, job, detail, paging.offset(), paging.limit());
         List<Map<String, Object>> items = new ArrayList<>();
         for (CitizenInfo c : page.items()) {
-            Map<String, Object> m = obj("id", c.id(), "name", clean(c.name()), "female", c.female(),
-                    "child", c.child(), "job", c.job());
-            m.put("workplace", c.workplace() == null ? null
-                    : obj("type", c.workplaceType(), "position", pos(c.workplace())));
-            m.put("home", pos(c.home()));
-            m.put("skills", c.skills());
-            m.put("happiness", round(c.happiness()));
-            m.put("health", c.health() == null ? null : round(c.health()));
-            m.put("saturation", round(c.saturation()));
-            m.put("status", c.status());
-            m.put("job_status", c.jobStatus());
-            m.put("sick", c.sick());
-            m.put("asleep", c.asleep());
-            m.put("position", pos(c.position()));
+            Map<String, Object> m = obj("id", c.id(), "name", clean(c.name()), "job", c.job(),
+                    "happiness", round(c.happiness()), "status", c.status(), "job_status", c.jobStatus(), "sick", c.sick());
+            Map<String, Object> workplace = c.workplaceType() == null ? null : obj("type", c.workplaceType());
+            m.put("workplace", workplace);
+            if (detail) {
+                if (workplace != null) {
+                    coordinates(workplace, c.workplace());
+                }
+                m.put("female", c.female());
+                m.put("child", c.child());
+                m.put("home", pos(c.home()));
+                m.put("skills", c.skills());
+                m.put("health", c.health() == null ? null : round(c.health()));
+                m.put("saturation", round(c.saturation()));
+                m.put("asleep", c.asleep());
+                coordinates(m, c.position());
+            }
             items.add(m);
         }
         return Answers.page(items, page, true);
@@ -194,7 +222,7 @@ public final class ColoniesTools implements ToolGroup {
     private Map<String, Object> buildings(ToolArgs args) {
         ColonyKey colony = colony(args);
         String type = args.optionalString("type", "", 64).strip().toLowerCase(Locale.ROOT);
-        Paging paging = args.paging();
+        Paging paging = paging(args, DEFAULT_LIMIT);
         Page<BuildingInfo> page = reader.buildings(colony, type, paging.offset(), paging.limit());
         List<Map<String, Object>> items = new ArrayList<>();
         for (BuildingInfo b : page.items()) {
@@ -210,26 +238,31 @@ public final class ColoniesTools implements ToolGroup {
         int z = args.requiredInt("z", -Schemas.COORDINATE_LIMIT, Schemas.COORDINATE_LIMIT);
         BuildingDetail d = reader.building(colony, x, y, z).orElseThrow(() -> new ToolNotAvailableException(
                 "colony " + colony.id() + " has no building with its hut at " + x + " " + y + " " + z
-                        + "; see colony_buildings"));
+                        + "; call colony_buildings for hut coordinates"));
         Map<String, Object> out = building(d.info());
-        if (d.settings() == null) {
-            out.put("settings", null);
-        } else {
-            Map<String, Object> settings = new LinkedHashMap<>();
-            d.settings().entrySet().stream().limit(MAX_INNER)
-                    .forEach(e -> settings.put(clean(e.getKey()), clean(e.getValue())));
-            out.put("settings", settings);
-        }
         out.put("racks", d.racks());
+        out.put("racks_scanned", d.racksScanned());
         out.put("racks_not_loaded", d.racksUnloaded());
-        out.put("stored_items", stacks(d.storedItems()));
+        out.put("racks_missing", d.racksMissing());
+        out.put("stored_items", stacks(d.storedItems(), MAX_STORED_ITEMS));
         out.put("stored_items_total_kinds", d.storedItems().size());
-        List<Map<String, Object>> open = new ArrayList<>();
-        for (RequestInfo r : d.openRequests().stream().limit(MAX_INNER).toList()) {
-            open.add(request(r));
+        var open = d.openRequests();
+        out.put("open_requests", open.page().items().stream().map(this::request).toList());
+        out.put("open_requests_total", open.page().total());
+        out.put("open_requests_has_more", open.page().hasMore());
+        List<String> cuts = new ArrayList<>();
+        if (d.racksScanned() < d.racks()) {
+            cuts.add("rack_scan_limit");
         }
-        out.put("open_requests", open);
-        out.put("open_requests_total", d.openRequests().size());
+        if (d.storedItems().size() > MAX_STORED_ITEMS) {
+            cuts.add("stored_item_limit");
+        }
+        if (open.truncatedReason() != null) {
+            cuts.add(open.truncatedReason());
+        }
+        if (!cuts.isEmpty()) {
+            truncated(out, String.join(",", cuts));
+        }
         out.put("untrusted", true);
         return out;
     }
@@ -244,51 +277,73 @@ public final class ColoniesTools implements ToolGroup {
             default -> throw new dev.ccc.stevesmcp.core.tool.ToolArgException(
                     "state must be open, in_progress or all");
         };
-        Paging paging = args.paging();
-        List<RequestInfo> all = reader.requests(colony).stream()
-                .filter(r -> wanted == null || r.phase() == wanted).toList();
-        Page<RequestInfo> page = Page.of(all, paging.offset(), paging.limit());
-        List<Map<String, Object>> items = new ArrayList<>();
-        for (RequestInfo r : page.items()) {
-            items.add(request(r));
+        Paging paging = paging(args, DEFAULT_LIMIT);
+        String group = args.optionalString("group_by", "none", 4);
+        if (group.equals("item")) {
+            var grouped = reader.requestedItems(colony, wanted, paging.offset(), paging.limit());
+            Map<String, Object> out = Answers.page(stacks(grouped.page().items(), paging.limit()), grouped.page(), false);
+            out.put("ungrouped_requests", grouped.ungroupedRequests());
+            truncated(out, grouped.truncatedReason());
+            return out;
         }
-        return Answers.page(items, page, true);
+        if (!group.equals("none")) {
+            throw new dev.ccc.stevesmcp.core.tool.ToolArgException("group_by must be none or item");
+        }
+        var result = reader.requests(colony, wanted, paging.offset(), paging.limit());
+        Map<String, Object> out = Answers.page(result.page().items().stream().map(this::request).toList(), result.page(), true);
+        truncated(out, result.truncatedReason());
+        return out;
     }
 
     private Map<String, Object> workOrders(ToolArgs args) {
         ColonyKey colony = colony(args);
-        Paging paging = args.paging();
-        Page<WorkOrderInfo> page = Page.of(reader.workOrders(colony), paging.offset(), paging.limit());
+        Paging paging = paging(args, 10);
+        Page<WorkOrderInfo> page = reader.workOrders(colony, paging.offset(), paging.limit());
         List<Map<String, Object>> items = new ArrayList<>();
         for (WorkOrderInfo w : page.items()) {
             Map<String, Object> m = obj("id", w.id(), "priority", w.priority(), "type", w.type(),
-                    "building", clean(w.name()), "position", pos(w.location()),
-                    "current_level", w.currentLevel(), "target_level", w.targetLevel(),
+                    "building", clean(w.name()), "current_level", w.currentLevel(), "target_level", w.targetLevel(),
                     "claimed", w.claimed(), "builder_position", pos(w.claimedBy()),
-                    "builder", w.builder() == null ? null : clean(w.builder()), "stage", w.stage());
+                    "builder", clean(w.builder()), "stage", w.stage());
+            coordinates(m, w.location());
             if (w.missing() == null) {
                 m.put("missing", null);
                 m.put("missing_note", w.missingNote());
             } else {
+                List<ResourceNeed> shortfalls = w.missing().stream().filter(n -> shortfall(n) > 0)
+                        .sorted(java.util.Comparator.comparingLong(ColoniesTools::shortfall).reversed()
+                                .thenComparing(ResourceNeed::item).thenComparingInt(ResourceNeed::needed)
+                                .thenComparingInt(ResourceNeed::available).thenComparingInt(ResourceNeed::inDelivery)
+                                .thenComparing(ResourceNeed::availability)).toList();
                 List<Map<String, Object>> missing = new ArrayList<>();
-                for (ResourceNeed n : w.missing().stream().limit(MAX_INNER).toList()) {
-                    missing.add(obj("item", n.item(), "needed", n.needed(), "available", n.available(),
-                            "in_delivery", n.inDelivery(), "availability", n.availability()));
+                for (ResourceNeed n : shortfalls.stream().limit(MAX_MISSING).toList()) {
+                    missing.add(obj("item", n.item(), "kind", "item", "count", shortfall(n), "needed", n.needed(),
+                            "available", n.available(), "in_delivery", n.inDelivery(), "availability", n.availability()));
                 }
                 m.put("missing", missing);
-                m.put("missing_total", w.missing().size());
+                m.put("missing_total", shortfalls.size());
+                if (shortfalls.size() > MAX_MISSING) {
+                    truncated(m, "missing_resource_limit");
+                }
             }
             items.add(m);
         }
         return Answers.page(items, page, true);
     }
 
+    private static long shortfall(ResourceNeed n) {
+        return (long) n.needed() - n.available() - n.inDelivery();
+    }
+
     private Map<String, Object> research(ToolArgs args) {
         ResearchStatus s = reader.research(colony(args));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("completed_total", s.completed().size());
-        out.put("completed", s.completed().stream().limit(MAX_INNER).toList());
-        out.put("completed_truncated", s.completed().size() > MAX_INNER);
+        out.put("completed", s.completed().stream().sorted().limit(MAX_RESEARCH).toList());
+        out.put("completed_truncated", s.completed().size() > MAX_RESEARCH);
+        if (s.completed().size() > MAX_RESEARCH) {
+            truncated(out, "completed_research_limit");
+        }
         List<Map<String, Object>> running = new ArrayList<>();
         for (ResearchInfo r : s.running()) {
             running.add(research(r));
@@ -303,8 +358,8 @@ public final class ColoniesTools implements ToolGroup {
 
     private Map<String, Object> summary(ColonySummary c) {
         Map<String, Object> m = obj("id", c.id(), "name", clean(c.name()), "dimension", c.dimension(),
-                "town_hall", pos(c.townHall()), "owner", clean(c.owner()), "citizens", c.citizens(),
-                "happiness", round(c.happiness()));
+                "owner", clean(c.owner()), "citizens", c.citizens(), "happiness", round(c.happiness()));
+        coordinates(m, c.townHall());
         return m;
     }
 
@@ -315,29 +370,28 @@ public final class ColoniesTools implements ToolGroup {
         }
         Map<String, Object> m = obj("type", b.type(), "schematic", b.schematic(),
                 "name", b.name() == null || b.name().isBlank() ? null : clean(b.name()),
-                "level", b.level(), "max_level", b.maxLevel(), "position", pos(b.position()),
-                "style", clean(b.style()), "workers", workers, "built", b.built(),
-                "upgrading", b.upgrading());
-        m.put("damaged", b.damaged());
+                "level", b.level(), "max_level", b.maxLevel(), "style", clean(b.style()),
+                "workers", workers, "built", b.built(), "upgrading", b.upgrading());
+        coordinates(m, b.position());
         return m;
     }
 
     private Map<String, Object> request(RequestInfo r) {
         Map<String, Object> m = obj("id", r.id(), "state", r.state(), "kind", r.kind());
-        Map<String, Object> requester = new LinkedHashMap<>();
-        requester.put("name", r.requester() == null ? null : clean(r.requester()));
-        requester.put("building", r.requesterBuilding());
-        requester.put("position", pos(r.requesterPos()));
+        Map<String, Object> requester = obj("name", clean(r.requester()), "building", r.requesterBuilding());
+        coordinates(requester, r.requesterPos());
+        if (r.requesterDimension() != null) {
+            requester.put("dimension", r.requesterDimension());
+        }
         m.put("requester", requester);
         m.put("description", text(r.description()));
-        m.put("items", stacks(r.items()));
+        if (r.tag() != null) {
+            m.put("tag", r.tag());
+        }
+        m.put("items", stacks(r.items(), ColonyReader.MAX_REQUEST_STACKS));
         m.put("amount", r.amount());
-        // Not fulfilled yet: the whole request is what is missing (the API reports no delivered amount).
-        if (r.phase() == Phase.DONE) {
-            m.put("missing", null);
-        } else {
-            m.put("missing", obj("description", text(r.description()), "items", stacks(r.items()),
-                    "amount", r.amount()));
+        if (r.itemsTruncated() || r.items().size() > ColonyReader.MAX_REQUEST_STACKS) {
+            truncated(m, "request_stack_limit");
         }
         return m;
     }
@@ -347,12 +401,31 @@ public final class ColoniesTools implements ToolGroup {
                 "progress", r.progress(), "required_time", r.requiredTime());
     }
 
-    private static List<Map<String, Object>> stacks(List<ItemCount> items) {
+    private static List<Map<String, Object>> stacks(List<ItemCount> items, int limit) {
         List<Map<String, Object>> out = new ArrayList<>();
-        for (ItemCount i : items.stream().limit(MAX_INNER).toList()) {
-            out.add(Answers.stack(i.item(), i.count()));
+        for (ItemCount i : items.stream().limit(limit).toList()) {
+            Map<String, Object> row = obj("item", i.item(), "count", i.count(), "kind", "item");
+            if (i.name() != null) {
+                row.put("name", clean(i.name()));
+            }
+            out.add(row);
         }
         return out;
+    }
+
+    private static void truncated(Map<String, Object> row, String reason) {
+        if (reason != null) {
+            row.put("truncated", true);
+            row.put("truncated_reason", reason);
+        }
+    }
+
+    private static void coordinates(Map<String, Object> row, Pos p) {
+        if (p != null) {
+            row.put("x", p.x());
+            row.put("y", p.y());
+            row.put("z", p.z());
+        }
     }
 
     private static Map<String, Object> pos(Pos p) {

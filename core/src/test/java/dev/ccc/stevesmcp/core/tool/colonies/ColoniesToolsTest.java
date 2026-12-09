@@ -63,12 +63,23 @@ class ColoniesToolsTest {
         assertEquals("New Haven", first.get("name"));
         assertEquals("Steve", first.get("owner").toString().strip());
         assertEquals(7.46, first.get("happiness"));
-        assertEquals(Map.of("x", 10, "y", 64, "z", -20), first.get("town_hall"));
+        assertEquals(10, first.get("x"));
+        assertEquals(64, first.get("y"));
+        assertEquals(-20, first.get("z"));
         Map<String, Object> paged = call(ColoniesTools.COLONY_LIST, "limit", 1, "offset", 1);
         assertEquals(1, items(paged).size());
         assertEquals(false, paged.get("has_more"));
         assertEquals(9, items(paged).get(0).get("id"));
         assertEquals(true, call(ColoniesTools.COLONY_LIST, "limit", 1).get("has_more"));
+    }
+
+    @Test
+    void ownerFilterIsExactCaseInsensitiveAndAppliedBeforePaging() {
+        var found = call(ColoniesTools.COLONY_LIST, "owner", "aLeX", "limit", 1);
+        assertEquals(1, found.get("total"));
+        assertEquals(9, items(found).getFirst().get("id"));
+        assertEquals(0, call(ColoniesTools.COLONY_LIST, "owner", "Ale").get("total"));
+        assertThrows(ToolArgException.class, () -> call(ColoniesTools.COLONY_LIST, "owner", "not a name"));
     }
 
     @Test
@@ -86,8 +97,27 @@ class ColoniesToolsTest {
     }
 
     @Test
-    void citizensHealthNullWhenNotLoadedAndNamesCleaned() {
+    void citizensAreCompactAndBoundedByDefault() {
+        reader.citizenCount = 250;
         Map<String, Object> a = call(ColoniesTools.COLONY_CITIZENS, "colony", 7);
+        assertEquals(250, a.get("total"));
+        assertEquals(25, items(a).size());
+        assertEquals(25, reader.lastCitizenLimit);
+        assertFalse(reader.lastCitizenDetail);
+        assertEquals(true, a.get("has_more"));
+        var first = items(a).getFirst();
+        assertEquals(Map.of("type", "builder"), first.get("workplace"));
+        assertEquals("WORKING", first.get("job_status"));
+        assertFalse(first.containsKey("skills"));
+        assertFalse(first.containsKey("health"));
+        assertThrows(ToolArgException.class,
+                () -> call(ColoniesTools.COLONY_CITIZENS, "colony", 7, "limit", 201));
+    }
+
+    @Test
+    void citizensHealthNullWhenNotLoadedAndNamesCleaned() {
+        Map<String, Object> a = call(ColoniesTools.COLONY_CITIZENS, "colony", 7, "detail", true);
+        assertTrue(reader.lastCitizenDetail);
         assertEquals(true, a.get("untrusted"));
         assertEquals(3, a.get("total"));
         Map<String, Object> c0 = items(a).get(0);
@@ -114,8 +144,8 @@ class ColoniesToolsTest {
         assertEquals(2, a.get("total"));
         assertEquals("Boss", items(a).get(0).get("name").toString().strip());
         assertNull(items(a).get(1).get("name"));
-        assertTrue(items(a).get(0).containsKey("damaged"));
-        assertNull(items(a).get(0).get("damaged"));
+        assertFalse(items(a).get(0).containsKey("damaged"));
+        assertEquals(70, items(a).get(0).get("y"));
         Map<String, Object> f = call(ColoniesTools.COLONY_BUILDINGS, "colony", 7, "type", "MINER");
         assertEquals("miner", reader.lastTypeFilter);
         assertEquals(1, items(f).size());
@@ -124,10 +154,12 @@ class ColoniesToolsTest {
     @Test
     void buildingDetail() {
         Map<String, Object> a = call(ColoniesTools.COLONY_BUILDING, "colony", 7, "x", 1, "y", 70, "z", 1);
-        assertEquals(Map.of("mode", "a b"), a.get("settings"));
+        assertFalse(a.containsKey("settings"));
         assertEquals(4, a.get("racks"));
+        assertEquals(4, a.get("racks_scanned"));
         assertEquals(1, a.get("racks_not_loaded"));
-        assertEquals(List.of(Map.of("item", "minecraft:cobblestone", "count", 100_000L)), a.get("stored_items"));
+        assertEquals(List.of(Map.of("item", "minecraft:cobblestone", "kind", "item", "count", 100_000L)),
+                a.get("stored_items"));
         assertEquals(1, ((List<?>) a.get("open_requests")).size());
         assertEquals(true, a.get("untrusted"));
     }
@@ -145,7 +177,7 @@ class ColoniesToolsTest {
     }
 
     @Test
-    void requestsDefaultToOpenAndShowMissing() {
+    void requestsDefaultToOpenWithoutDuplicatingTheRequest() {
         Map<String, Object> open = call(ColoniesTools.COLONY_REQUESTS, "colony", 7);
         assertEquals(2, open.get("total"));
         Map<String, Object> r = items(open).get(0);

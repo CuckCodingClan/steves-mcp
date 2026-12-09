@@ -3,8 +3,6 @@ package dev.ccc.stevesmcp.mod.integration.colonies;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
-import com.minecolonies.api.colony.requestsystem.request.IRequest;
-import com.minecolonies.api.colony.requestsystem.token.IToken;
 import com.minecolonies.api.colony.workorders.IServerWorkOrder;
 import com.minecolonies.api.research.IGlobalResearchTree;
 import com.minecolonies.api.research.ILocalResearch;
@@ -16,7 +14,7 @@ import dev.ccc.stevesmcp.core.port.colonies.ColonyReader;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.*;
 import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
-import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,8 +23,6 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.IItemHandler;
 
 /**
@@ -43,23 +39,37 @@ final class MineColoniesReader implements ColonyReader {
         this.lookup = new ColonyLookup(server);
     }
 
-    private ColonySummary summary(IColony c) {
+    private ColonySummary summary(IColony c, String owner) {
         return new ColonySummary(c.getID(), c.getName(), c.getDimension().location().toString(),
-                Mc.pos(c.getCenter()), c.getPermissions().getOwnerName(),
-                c.getCitizenManager().getCurrentCitizenCount(), c.getOverallHappiness());
+                Mc.pos(c.getCenter()), owner, c.getCitizenManager().getCurrentCitizenCount(), c.getOverallHappiness());
+    }
+
+    private record OwnedColony(IColony colony, String owner) {
     }
 
     @Override
-    public List<ColonySummary> colonies() {
-        List<ColonySummary> out = new ArrayList<>();
+    public Page<ColonySummary> colonies(String owner, int offset, int limit) {
+        List<OwnedColony> matching = new ArrayList<>();
         for (IColony c : lookup.all()) {
             try {
-                out.add(summary(c));
+                String name = c.getPermissions().getOwnerName();
+                if (owner == null || owner.equalsIgnoreCase(name)) {
+                    matching.add(new OwnedColony(c, name));
+                }
             } catch (RuntimeException | LinkageError e) {
                 Skipped.one(e);
             }
         }
-        return out;
+        Page<OwnedColony> page = Page.of(matching, offset, limit);
+        List<ColonySummary> out = new ArrayList<>();
+        for (OwnedColony c : page.items()) {
+            try {
+                out.add(summary(c.colony(), c.owner()));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
+        }
+        return new Page<>(out, page.total(), page.offset(), page.hasMore());
     }
 
     @Override
@@ -73,8 +83,7 @@ final class MineColoniesReader implements ColonyReader {
         }
         List<HappinessFactor> list = new ArrayList<>();
         factors.forEach((n, k) -> list.add(new HappinessFactor(n, k)));
-        long open = RequestMapper.of(c, RequestMapper.all(c.getRequestManager())).stream()
-                .filter(r -> r.phase() == Phase.OPEN).count();
+        RequestReads.Count open = RequestReads.countOpen(c);
         List<ResearchInfo> running = new ArrayList<>();
         for (ILocalResearch r : c.getResearchManager().getResearchTree().getResearchInProgress()) {
             try {
@@ -83,19 +92,20 @@ final class MineColoniesReader implements ColonyReader {
                 Skipped.one(e);
             }
         }
-        return new ColonyOverview(summary(c), c.getCitizenManager().getMaxCitizens(), c.getStructurePack(),
+        return new ColonyOverview(summary(c, c.getPermissions().getOwnerName()),
+                c.getCitizenManager().getMaxCitizens(), c.getStructurePack(),
                 c.isActive(), c.isColonyUnderAttack(), c.getRaiderManager().isRaided(), c.getDay(), list,
-                c.getServerBuildingManager().getBuildings().size(), (int) open,
+                c.getServerBuildingManager().getBuildings().size(), open.open(), open.truncatedReason(),
                 c.getWorkManager().getWorkOrders().size(), running);
     }
 
     @Override
-    public Page<CitizenInfo> citizens(ColonyKey key, String jobFilter, int offset, int limit) {
+    public Page<CitizenInfo> citizens(ColonyKey key, String jobFilter, boolean detail, int offset, int limit) {
         IColony c = lookup.find(key);
         List<ICitizenData> all = new ArrayList<>();
         for (ICitizenData d : c.getCitizenManager().getCitizens()) {
             try {
-                String job = PeopleMapper.jobId(d);
+                String job = jobFilter.isEmpty() ? null : PeopleMapper.jobId(d);
                 if (jobFilter.isEmpty() || (job != null && job.toLowerCase(Locale.ROOT).contains(jobFilter))) {
                     all.add(d);
                 }
@@ -108,7 +118,7 @@ final class MineColoniesReader implements ColonyReader {
         List<CitizenInfo> items = new ArrayList<>();
         for (ICitizenData d : page.items()) {
             try {
-                items.add(PeopleMapper.citizen(c, d));
+                items.add(PeopleMapper.citizen(c, d, detail));
             } catch (RuntimeException | LinkageError e) {
                 Skipped.one(e);
             }
@@ -161,68 +171,64 @@ final class MineColoniesReader implements ColonyReader {
         }
         ServerLevel level = lookup.level(c);
         Map<String, Long> sums = new LinkedHashMap<>();
-        int racks = 0;
+        var racks = b.getContainers().stream().filter(p -> !p.equals(b.getID())).distinct()
+                .sorted(Comparator.comparingInt(BlockPos::getX).thenComparingInt(BlockPos::getY)
+                        .thenComparingInt(BlockPos::getZ)).toList();
+        int scanned = Math.min(racks.size(), MAX_RACKS);
         int unloaded = 0;
-        for (BlockPos p : b.getContainers()) {
-            if (racks++ >= MAX_RACKS) {
-                break;
-            }
-            // Never load a chunk to look at a rack.
-            if (level == null || !level.hasChunkAt(p)) {
+        int missing = 0;
+        for (BlockPos p : racks.subList(0, scanned)) {
+            var chunk = level == null ? null : level.getChunkSource().getChunkNow(p.getX() >> 4, p.getZ() >> 4);
+            if (chunk == null) {
                 unloaded++;
                 continue;
             }
-            BlockEntity be = level.getBlockEntity(p);
-            if (be instanceof AbstractTileEntityRack rack) {
+            // Look at live rack entities only; even CHECK can unpack a pending block entity tag.
+            if (!(chunk.getBlockEntities().get(p) instanceof AbstractTileEntityRack rack)) {
+                missing++;
+                continue;
+            }
+            try {
                 IItemHandler inv = rack.getInventory();
-                for (int i = 0; i < inv.getSlots(); i++) {
-                    try {
-                        Mc.add(sums, inv.getStackInSlot(i));
-                    } catch (RuntimeException | LinkageError e) {
-                        Skipped.one(e);
-                    }
+                int slots = inv.getSlots();
+                for (int i = 0; i < slots; i++) {
+                    Mc.add(sums, inv.getStackInSlot(i));
                 }
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
             }
         }
-        List<RequestInfo> open = new ArrayList<>();
-        Collection<IToken<?>> tokens = new ArrayList<>();
-        for (Collection<IToken<?>> col : b.getOpenRequestsByRequestableType().values()) {
-            tokens.addAll(col);
-        }
-        List<IRequest<?>> requests = new ArrayList<>();
-        for (IToken<?> t : tokens) {
-            IRequest<?> r = RequestMapper.lookup(c.getRequestManager(), t);
-            if (r != null) {
-                requests.add(r);
-            }
-        }
-        open.addAll(RequestMapper.of(c, requests));
-        // MineColonies exposes no way to list a building's settings without its core SettingsModule internals.
-        return Optional.of(new BuildingDetail(PeopleMapper.building(c, b), null, Mc.sorted(sums),
-                b.getContainers().size(), unloaded, open));
+        var open = RequestReads.page(c, null, b.getID(), 0, MAX_BUILDING_REQUESTS);
+        return Optional.of(new BuildingDetail(PeopleMapper.building(c, b), Mc.sorted(sums),
+                racks.size(), scanned, unloaded, missing, open));
     }
 
     @Override
-    public List<RequestInfo> requests(ColonyKey key) {
-        IColony c = lookup.find(key);
-        return RequestMapper.of(c, RequestMapper.all(c.getRequestManager()));
+    public RequestPage<RequestInfo> requests(ColonyKey key, Phase phase, int offset, int limit) {
+        return RequestReads.page(lookup.find(key), phase, null, offset, limit);
     }
 
     @Override
-    public List<WorkOrderInfo> workOrders(ColonyKey key) {
+    public RequestPage<ItemCount> requestedItems(ColonyKey key, Phase phase, int offset, int limit) {
+        return RequestReads.grouped(lookup.find(key), phase, offset, limit);
+    }
+
+    @Override
+    public Page<WorkOrderInfo> workOrders(ColonyKey key, int offset, int limit) {
         IColony c = lookup.find(key);
         List<IServerWorkOrder> orders = new ArrayList<>(c.getWorkManager().getWorkOrders().values());
         orders.sort((a, b) -> Integer.compare(b.getPriority(), a.getPriority()) != 0
                 ? Integer.compare(b.getPriority(), a.getPriority()) : Integer.compare(a.getID(), b.getID()));
+        Page<IServerWorkOrder> page = Page.of(orders, offset, limit);
         List<WorkOrderInfo> out = new ArrayList<>();
-        for (IServerWorkOrder w : orders) {
+        for (IServerWorkOrder w : page.items()) {
             try {
                 out.add(workOrder(c, w));
             } catch (RuntimeException | LinkageError e) {
                 Skipped.one(e);
             }
         }
-        return out;
+        return new Page<>(out, page.total(), page.offset(), page.hasMore());
     }
 
     private static WorkOrderInfo workOrder(IColony c, IServerWorkOrder w) {
