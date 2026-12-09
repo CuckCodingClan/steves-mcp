@@ -5,10 +5,10 @@ import dev.ccc.stevesmcp.core.audit.AuditLog;
 import dev.ccc.stevesmcp.core.config.McpConfig;
 import dev.ccc.stevesmcp.core.http.BearerAuthFilter;
 import dev.ccc.stevesmcp.core.http.DaemonSchedulers;
-import dev.ccc.stevesmcp.core.port.Readers;
 import dev.ccc.stevesmcp.core.tool.ToolCatalog;
 import dev.ccc.stevesmcp.core.tool.ToolDescriptor;
 import dev.ccc.stevesmcp.core.tool.ToolDispatcher;
+import dev.ccc.stevesmcp.core.tool.ToolGroup;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.server.McpSyncServer;
@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The MCP server: Streamable HTTP on an embedded Jetty, bearer authentication, the tool catalog and the dispatcher.
- * Imports no Minecraft class; the mod supplies the {@link Readers} and the {@link GameThread}.
+ * Imports no Minecraft class; the mod supplies the {@link ToolGroup}s and the {@link GameThread}.
  */
 public final class McpCore implements AutoCloseable {
 
@@ -42,11 +42,11 @@ public final class McpCore implements AutoCloseable {
      * @param token bearer token every request must present (at least 16 characters); there is no unauthenticated mode
      * @param modVersion reported as the MCP server version
      */
-    public McpCore(McpConfig config, String token, Readers readers, GameThread gameThread, AuditLog audit,
+    public McpCore(McpConfig config, String token, List<ToolGroup> groups, GameThread gameThread, AuditLog audit,
                    String modVersion) {
         DaemonSchedulers.install();
-        this.catalog = ToolCatalog.available(readers, Set.copyOf(config.disabledTools()));
-        ToolDispatcher dispatcher = new ToolDispatcher(readers, gameThread, audit, config.callTimeout(),
+        this.catalog = ToolCatalog.available(groups, Set.copyOf(config.disabledTools()));
+        ToolDispatcher dispatcher = new ToolDispatcher(catalog, gameThread, audit, config.callTimeout(),
                 config.maxConcurrentCalls());
 
         HttpServletStreamableServerTransportProvider transport = HttpServletStreamableServerTransportProvider.builder()

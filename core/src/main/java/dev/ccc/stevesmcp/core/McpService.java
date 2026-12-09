@@ -3,9 +3,10 @@ package dev.ccc.stevesmcp.core;
 import dev.ccc.stevesmcp.core.audit.JsonlAuditLog;
 import dev.ccc.stevesmcp.core.config.ConfigLoader;
 import dev.ccc.stevesmcp.core.config.McpConfig;
-import dev.ccc.stevesmcp.core.port.Readers;
+import dev.ccc.stevesmcp.core.tool.ToolGroup;
 
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * What the mod calls: load config and token from {@code <configDir>/stevesmcp/}, open the audit log in
@@ -24,17 +25,17 @@ public final class McpService implements AutoCloseable {
     }
 
     /** @throws dev.ccc.stevesmcp.core.config.ConfigException if the config is invalid */
-    public static McpService start(Path configDir, Path logsDir, Readers readers, GameThread gameThread,
+    public static McpService start(Path configDir, Path logsDir, List<ToolGroup> groups, GameThread gameThread,
                                    String modVersion) throws Exception {
         ConfigLoader.Loaded loaded = ConfigLoader.load(configDir.resolve("stevesmcp"));
         return start(loaded.config(), loaded.token(), new JsonlAuditLog(logsDir.resolve("stevesmcp-audit.jsonl")),
-                readers, gameThread, modVersion);
+                groups, gameThread, modVersion);
     }
 
     /** Starts with explicit settings (tests, ephemeral port). */
     public static McpService start(McpConfig config, String token, dev.ccc.stevesmcp.core.audit.AuditLog audit,
-                                   Readers readers, GameThread gameThread, String modVersion) throws Exception {
-        McpCore core = new McpCore(config, token, readers, gameThread, audit, modVersion);
+                                   List<ToolGroup> groups, GameThread gameThread, String modVersion) throws Exception {
+        McpCore core = new McpCore(config, token, groups, gameThread, audit, modVersion);
         try {
             core.start();
         } catch (Exception e) {

@@ -1,6 +1,6 @@
 package dev.ccc.stevesmcp.core.port;
 
-/** What a group of tools needs from the game. A tool is listed only if its capability has a registered reader. */
+/** What a group of tools needs from the game; every tool descriptor names one. */
 public enum Capability {
     SERVER,
     WORLD,

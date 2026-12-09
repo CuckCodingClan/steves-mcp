@@ -38,6 +38,26 @@ public final class ToolArgs {
         return new ToolArgs(values);
     }
 
+    /**
+     * The standard position arguments (see {@link Schemas#position()}): required {@code x}, {@code y}, {@code z}
+     * (x and z within +-30,000,000, y within -2048..2048) and an optional {@code dimension} resource id, default
+     * {@code minecraft:overworld}.
+     */
+    public BlockPosition position() {
+        int x = requiredInt("x", -Schemas.COORDINATE_LIMIT, Schemas.COORDINATE_LIMIT);
+        int y = requiredInt("y", Schemas.MIN_Y, Schemas.MAX_Y);
+        int z = requiredInt("z", -Schemas.COORDINATE_LIMIT, Schemas.COORDINATE_LIMIT);
+        String dimension = optionalResourceId("dimension", Schemas.DEFAULT_DIMENSION);
+        return new BlockPosition(dimension, x, y, z);
+    }
+
+    /** The standard paging arguments (see {@link Schemas#paging()}): {@code offset} default 0, {@code limit} default 50, max 200. */
+    public Paging paging() {
+        int offset = optionalInt("offset", 0, 0, Integer.MAX_VALUE);
+        int limit = optionalInt("limit", Paging.DEFAULT_LIMIT, 1, Paging.MAX_LIMIT);
+        return new Paging(offset, limit);
+    }
+
     public int requiredInt(String name, int min, int max) {
         if (values.get(name) == null) {
             throw new ToolArgException("missing required argument: " + name);

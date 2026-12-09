@@ -1,66 +1,51 @@
 package dev.ccc.stevesmcp.core.tool;
 
-import dev.ccc.stevesmcp.core.port.Capability;
-import dev.ccc.stevesmcp.core.port.Readers;
-
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
- * The tools this mod can offer. {@link #available} narrows them to the ones whose capability has a registered
- * reader and that the operator did not disable.
+ * The tools this server offers: the tools of the given groups, in group order, minus the ones the operator
+ * disabled. Tool names must be unique across all groups (disabled or not).
  */
 public final class ToolCatalog {
 
-    public static final int MAX_LIMIT = 200;
-    public static final int DEFAULT_LIMIT = 50;
-
-    public static final ToolDescriptor SERVER_INFO = new ToolDescriptor("server_info",
-            "Minecraft, NeoForge and mod version, uptime, player count, TPS and MSPT per dimension, "
-                    + "and the optional integrations that are active.",
-            ToolDescriptor.schema(Map.of(), List.of()), Capability.SERVER);
-
-    public static final ToolDescriptor LIST_MODS = new ToolDescriptor("list_mods",
-            "Loaded mods: id, name, version. Optional case-insensitive search on id or name. "
-                    + "Names come from mod metadata and are marked untrusted.",
-            ToolDescriptor.schema(props(
-                    "search", Map.of("type", "string", "maxLength", 64, "description", "Text in the mod id or name."),
-                    "offset", Map.of("type", "integer", "minimum", 0, "description", "Items to skip. Default 0."),
-                    "limit", Map.of("type", "integer", "minimum", 1, "maximum", MAX_LIMIT,
-                            "description", "Maximum items. Default " + DEFAULT_LIMIT + ", max " + MAX_LIMIT + ".")),
-                    List.of()), Capability.SERVER);
-
-    private static final List<ToolDescriptor> ALL = List.of(SERVER_INFO, LIST_MODS);
-
     private final List<ToolDescriptor> tools;
+    private final Map<String, ToolGroup> owners;
 
-    private ToolCatalog(List<ToolDescriptor> tools) {
+    private ToolCatalog(List<ToolDescriptor> tools, Map<String, ToolGroup> owners) {
         this.tools = List.copyOf(tools);
+        this.owners = Map.copyOf(owners);
     }
 
-    /** Every tool the mod knows, whatever readers exist. */
-    public static List<ToolDescriptor> all() {
-        return ALL;
-    }
-
-    public static ToolCatalog available(Readers readers, Set<String> disabledTools) {
-        return new ToolCatalog(ALL.stream()
-                .filter(tool -> readers.has(tool.capability()))
-                .filter(tool -> !disabledTools.contains(tool.name()))
-                .toList());
+    /** @throws IllegalArgumentException if two groups (or one group twice) declare the same tool name */
+    public static ToolCatalog available(List<ToolGroup> groups, Set<String> disabledTools) {
+        Map<String, ToolGroup> seen = new HashMap<>();
+        Map<String, ToolGroup> owners = new HashMap<>();
+        List<ToolDescriptor> tools = new ArrayList<>();
+        for (ToolGroup group : groups) {
+            for (ToolDescriptor tool : group.tools()) {
+                if (seen.put(tool.name(), group) != null) {
+                    throw new IllegalArgumentException("duplicate tool name: " + tool.name());
+                }
+                if (!disabledTools.contains(tool.name())) {
+                    tools.add(tool);
+                    owners.put(tool.name(), group);
+                }
+            }
+        }
+        return new ToolCatalog(tools, owners);
     }
 
     public List<ToolDescriptor> tools() {
         return tools;
     }
 
-    private static Map<String, Object> props(Object... keyValues) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        for (int i = 0; i < keyValues.length; i += 2) {
-            map.put((String) keyValues[i], keyValues[i + 1]);
-        }
-        return map;
+    /** The group that serves an enabled tool; empty for unknown or disabled tools. */
+    public Optional<ToolGroup> groupFor(String toolName) {
+        return Optional.ofNullable(owners.get(toolName));
     }
 }
