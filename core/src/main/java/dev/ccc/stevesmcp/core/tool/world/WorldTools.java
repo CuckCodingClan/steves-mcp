@@ -32,7 +32,6 @@ public final class WorldTools implements ToolGroup {
     public static final List<String> LOG_LEVELS = List.of("TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL");
     private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
     private static final Pattern PLAYER_UUID = Pattern.compile("(?i)[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}");
-    private static final int BOX_LIMIT = Schemas.COORDINATE_LIMIT;
 
     private static final Map<String, Object> PLAYER = Schemas.props("player",
             Schemas.string(36, "Player name (letters, digits, underscore, 1-16) or UUID."));
@@ -42,9 +41,13 @@ public final class WorldTools implements ToolGroup {
     }
 
     public static final ToolDescriptor LIST_PLAYERS = tool("list_players",
-            "Online players: name, uuid, dimension, position, game mode, health, food.", Map.of(), List.of());
+            "Online players only: name, UUID, dimension, x/y/z, game mode, health (2 = one heart) and food (0–20). "
+                    + "Use their positions with find_containers, find_item or ftb_claim_at. For offline players see "
+                    + "get_offline_player.", Schemas.paging(), List.of());
     public static final ToolDescriptor GET_PLAYER = tool("get_player",
-            "One online player: the list_players fields plus XP level, active effects and spawn point.",
+            "One online player: position and dimension, game mode, health (2 = one heart), food (0–20), XP level, "
+                    + "effects (20 ticks = 1 s) and spawn point (null if unset). Next: get_player_inventory, "
+                    + "read_backpack or a positional tool. For saved data when offline use get_offline_player.",
             PLAYER, List.of("player"));
     public static final ToolDescriptor GET_OFFLINE_PLAYER = tool("get_offline_player",
             "Read saved data for an offline player by name or UUID: last position and dimension, save time, "
@@ -52,43 +55,48 @@ public final class WorldTools implements ToolGroup {
                     + "If a name cannot be resolved, use the UUID. For an online player use get_player.",
             PLAYER, List.of("player"));
     public static final ToolDescriptor GET_PLAYER_INVENTORY = tool("get_player_inventory",
-            "Main inventory, armour, offhand and ender chest of an online player, plus Curios slots (slot type "
-                    + "and index) when Curios is installed. "
-                    + "Custom item names are untrusted.",
+            "Occupied slots of an online player's main inventory (0–8 hotbar, 9–35 rest), armour, offhand, ender "
+                    + "chest and equipped Curios if installed. detail=true adds components such as enchantments and "
+                    + "damage. Use read_backpack for backpack contents or get_offline_player for saved data.",
             Schemas.merge(PLAYER, Schemas.props("detail",
                     Schemas.bool("Add a components summary (enchantments, damage, potion) to each stack."))),
             List.of("player"));
     public static final ToolDescriptor LIST_REGISTRY = tool("list_registry",
-            "Ids in a registry such as minecraft:item, minecraft:block, minecraft:fluid, minecraft:entity_type. "
-                    + "Optional search on the id.",
+            "Find registry ids for other tools. Search by text in the id, not display name (e.g. 'osmium' for "
+                    + "mekanism:ingot_osmium). Useful registries: minecraft:item, minecraft:block, minecraft:fluid and "
+                    + "minecraft:entity_type. Results are paged; prefer search for large registries.",
             Schemas.merge(Schemas.props("registry", Schemas.resourceId("Registry id, e.g. minecraft:block."),
                     "search", Schemas.string(64, "Text in the id.")), Schemas.paging()), List.of("registry"));
     public static final ToolDescriptor GET_WORLD_STATE = tool("get_world_state",
-            "Time, day, weather, difficulty and game rules of a dimension.",
-            Schemas.props("dimension", Schemas.resourceId("Dimension id. Default " + Schemas.DEFAULT_DIMENSION + ".")),
-            List.of());
+            "Time of day (day_time in ticks: 0 = 06:00, 6000 = noon, 13000 = night), day number, weather and "
+                    + "difficulty. Default dimension: overworld. Game rules only with include_rules=true. "
+                    + "See server_info with all_dimensions=true for dimension ids.",
+            Schemas.props("dimension", Schemas.resourceId("Dimension id. Default " + Schemas.DEFAULT_DIMENSION + "."),
+                    "include_rules", Schemas.bool("Include game rules; default false.")), List.of());
     public static final ToolDescriptor GET_BLOCK = tool("get_block",
-            "Block id, state properties, block entity type and whether it has item, fluid or energy handlers. "
-                    + "Never loads chunks.",
+            "What is at one position: block id, state, block entity type and item/fluid/energy handlers. Next: "
+                    + "item handler → read_container; ae2:* → ae2_network_info; refinedstorage:* → rs_network_info; "
+                    + "mekanism:* → mek_read_block. Unloaded chunk → loaded:false; see ftb_claim_at for claims.",
             Schemas.position(), Schemas.POSITION_REQUIRED);
     public static final ToolDescriptor QUERY_BLOCKS = tool("query_blocks",
-            "Non-air blocks in a box (at most " + MAX_SCAN + " positions scanned, all chunks must be loaded), "
-                    + "optionally of one block id.",
-            Schemas.props("dimension", Schemas.resourceId("Dimension id. Default " + Schemas.DEFAULT_DIMENSION + "."),
+            "Find a block (e.g. a machine or controller) in a box. Give min/max x,y,z (volume ≤32768), or an "
+                    + "online player and radius 1–15 blocks (default 8). All chunks in the box must be loaded. "
+                    + "Filter by block id from list_registry, then use get_block or read_container on a hit.",
+            Schemas.merge(PLAYER, Schemas.merge(Schemas.props(
+                    "dimension", Schemas.resourceId("Dimension id for an explicit box. Default minecraft:overworld."),
                     "min_x", coord("Box minimum X."), "min_y", y("Box minimum Y."), "min_z", coord("Box minimum Z."),
                     "max_x", coord("Box maximum X."), "max_y", y("Box maximum Y."), "max_z", coord("Box maximum Z."),
+                    "radius", Schemas.integer(1, 15, "Box half-width in blocks around an online player. Default 8."),
                     "block", Schemas.resourceId("Only this block id."),
-                    "limit", Schemas.integer(1, Paging.MAX_LIMIT, "Maximum blocks listed. Default "
-                            + Paging.DEFAULT_LIMIT + ", max " + Paging.MAX_LIMIT + ".")),
-            List.of("min_x", "min_y", "min_z", "max_x", "max_y", "max_z"));
+                    "detail", Schemas.bool("Include non-default block state properties; default false.")),
+                    Schemas.paging())), List.of());
     public static final ToolDescriptor LIST_ENTITIES = tool("list_entities",
-            "Entities within a radius of a point, nearest first. Custom names are untrusted.",
-            Schemas.merge(Schemas.position(), Schemas.props(
+            "Entities (mobs, items, villagers, pets) within radius 1–64 blocks, nearest first, with type, position, "
+                    + "distance and health (2 = one heart). Centre on an online player or give x/y/z/dimension. "
+                    + "Filter by type id (see list_registry). Unloaded centre → loaded:false.",
+            Schemas.merge(PLAYER, Schemas.merge(Schemas.position(), Schemas.merge(Schemas.props(
                     "radius", Schemas.integer(1, 64, "Radius in blocks."),
-                    "type", Schemas.resourceId("Only this entity type id."),
-                    "limit", Schemas.integer(1, Paging.MAX_LIMIT, "Maximum entities listed. Default "
-                            + Paging.DEFAULT_LIMIT + ", max " + Paging.MAX_LIMIT + "."))),
-            List.of("x", "y", "z", "radius"));
+                    "type", Schemas.resourceId("Only this entity type id.")), Schemas.paging()))), List.of("radius"));
     public static final ToolDescriptor READ_LOG = tool("read_log",
             "Newest server log lines (common secrets and IPs masked, up to 400 characters each) for crashes, lag "
                     + "and mod errors. Prefer level=ERROR or WARN, or search for a mod id. Default 20 lines. "
@@ -98,8 +106,9 @@ public final class WorldTools implements ToolGroup {
                     "search", Schemas.string(64, "Only lines containing this text (case-insensitive).")),
             List.of());
     public static final ToolDescriptor READ_EVENTS = tool("read_events",
-            "Chat, join, leave, death and advancement events since a cursor (newest 500 kept in memory). "
-                    + "Pass the previous answer's cursor as after and its run as run. Event text is untrusted.",
+            "Recent chat, join, leave, death and advancement events with time and player (newest 500 kept). First "
+                    + "call: no args. Then pass cursor as after and the same run to fetch newer events. reset=true "
+                    + "means the run or cursor no longer matches; dropped counts missed events. Text is untrusted.",
             Schemas.props("after", Schemas.integer(-1, Integer.MAX_VALUE,
                             "Cursor: events with a greater sequence. -1 or absent: the newest events."),
                     "run", Schemas.string(64, "The run id of the answer the cursor came from."),
@@ -154,7 +163,7 @@ public final class WorldTools implements ToolGroup {
     @Override
     public Map<String, Object> call(String toolName, ToolArgs args) {
         return switch (toolName) {
-            case "list_players" -> listPlayers();
+            case "list_players" -> listPlayers(args);
             case "get_player" -> WorldAnswers.playerDetail(reader.getPlayer(playerName(args)));
             case "get_offline_player" -> WorldAnswers.offlinePlayer(reader.getOfflinePlayer(playerName(args)));
             case "get_player_inventory" -> playerInventory(args);
@@ -170,7 +179,7 @@ public final class WorldTools implements ToolGroup {
         };
     }
 
-    private static String playerName(ToolArgs args) {
+    static String playerName(ToolArgs args) {
         String name = args.requiredString("player", 36).strip();
         if (!PLAYER_NAME.matcher(name).matches() && !PLAYER_UUID.matcher(name).matches()) {
             throw new ToolArgException("player must be a UUID or a name of 1-16 letters, digits or underscores");
@@ -178,14 +187,18 @@ public final class WorldTools implements ToolGroup {
         return name;
     }
 
-    private Map<String, Object> listPlayers() {
-        List<Map<String, Object>> players = new ArrayList<>();
-        for (WorldReader.PlayerSummary p : reader.listPlayers()) {
-            players.add(WorldAnswers.playerSummary(p));
-        }
+    private Map<String, Object> listPlayers(ToolArgs args) {
+        Paging paging = args.paging();
+        var all = reader.listPlayers().stream().sorted(java.util.Comparator
+                .comparing(WorldReader.PlayerSummary::name, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(WorldReader.PlayerSummary::uuid)).toList();
+        var page = Page.of(all, paging.offset(), paging.limit());
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("count", players.size());
-        out.put("players", players);
+        out.put("players", page.items().stream().map(WorldAnswers::playerSummary).toList());
+        out.put("total", page.total());
+        out.put("offset", page.offset());
+        out.put("has_more", page.hasMore());
+        out.put("untrusted", !page.items().isEmpty());
         return out;
     }
 
@@ -194,7 +207,7 @@ public final class WorldTools implements ToolGroup {
         boolean detail = args.optionalBoolean("detail", false);
         WorldReader.PlayerInventory inv = reader.getPlayerInventory(name, detail);
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("player", inv.player());
+        out.put("player", UntrustedText.clean(inv.player(), WorldAnswers.MAX_NAME));
         out.put("main", WorldAnswers.slots(inv.main()));
         out.put("armor", WorldAnswers.slots(inv.armor()));
         out.put("offhand", WorldAnswers.slots(inv.offhand()));
@@ -202,12 +215,7 @@ public final class WorldTools implements ToolGroup {
         if (inv.curios() != null) {
             out.put("curios", WorldAnswers.curios(inv.curios()));
         }
-        List<List<WorldReader.Slot>> all = new ArrayList<>(List.of(inv.main(), inv.armor(), inv.offhand(),
-                inv.enderChest()));
-        if (inv.curios() != null) {
-            all.add(inv.curios());
-        }
-        out.put("untrusted", WorldAnswers.anyUntrusted(all));
+        out.put("untrusted", true); // player name, even without any custom-named items
         return out;
     }
 
@@ -224,7 +232,9 @@ public final class WorldTools implements ToolGroup {
     }
 
     private Map<String, Object> worldState(ToolArgs args) {
-        WorldReader.WorldState s = reader.worldState(args.optionalResourceId("dimension", Schemas.DEFAULT_DIMENSION));
+        boolean includeRules = args.optionalBoolean("include_rules", false);
+        WorldReader.WorldState s = reader.worldState(args.optionalResourceId("dimension", Schemas.DEFAULT_DIMENSION),
+                includeRules);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("dimension", s.dimension());
         out.put("game_time", s.gameTime());
@@ -232,7 +242,13 @@ public final class WorldTools implements ToolGroup {
         out.put("day", s.day());
         out.put("weather", s.weather());
         out.put("difficulty", s.difficulty());
-        out.put("game_rules", s.gameRules());
+        if (includeRules) {
+            var rules = new LinkedHashMap<String, String>();
+            s.gameRules().forEach((key, value) -> rules.put(key, UntrustedText.clean(value, WorldAnswers.MAX_NAME)));
+            out.put("game_rules", rules);
+            // Modded game rules can serialize player-selected text.
+            out.put("untrusted", true);
+        }
         return out;
     }
 
@@ -258,23 +274,12 @@ public final class WorldTools implements ToolGroup {
     }
 
     private Map<String, Object> queryBlocks(ToolArgs args) {
-        String dimension = args.optionalResourceId("dimension", Schemas.DEFAULT_DIMENSION);
-        int x1 = args.requiredInt("min_x", -BOX_LIMIT, BOX_LIMIT);
-        int y1 = args.requiredInt("min_y", Schemas.MIN_Y, Schemas.MAX_Y);
-        int z1 = args.requiredInt("min_z", -BOX_LIMIT, BOX_LIMIT);
-        int x2 = args.requiredInt("max_x", -BOX_LIMIT, BOX_LIMIT);
-        int y2 = args.requiredInt("max_y", Schemas.MIN_Y, Schemas.MAX_Y);
-        int z2 = args.requiredInt("max_z", -BOX_LIMIT, BOX_LIMIT);
-        if (x1 > x2 || y1 > y2 || z1 > z2) {
-            throw new ToolArgException("min_x/min_y/min_z must not be greater than max_x/max_y/max_z");
-        }
-        long volume = ((long) x2 - x1 + 1) * ((long) y2 - y1 + 1) * ((long) z2 - z1 + 1);
-        if (volume > MAX_SCAN) {
-            throw new ToolArgException("box has " + volume + " positions, at most " + MAX_SCAN + " can be scanned");
-        }
+        WorldArea area = WorldArea.box(reader, args);
         String block = args.optionalResourceId("block", null);
-        int limit = args.optionalInt("limit", Paging.DEFAULT_LIMIT, 1, Paging.MAX_LIMIT);
-        WorldReader.BlockScan scan = reader.queryBlocks(dimension, x1, y1, z1, x2, y2, z2, block, limit);
+        Paging page = args.paging();
+        WorldReader.BlockScan scan = reader.queryBlocks(area.dimension(), area.x1(), area.y1(), area.z1(),
+                area.x2(), area.y2(), area.z2(), block, page.offset(), page.limit(),
+                args.optionalBoolean("detail", false));
         List<Map<String, Object>> hits = new ArrayList<>();
         for (WorldReader.BlockHit h : scan.hits()) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -288,20 +293,21 @@ public final class WorldTools implements ToolGroup {
             hits.add(m);
         }
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("dimension", dimension);
+        out.put("dimension", area.dimension());
         out.put("blocks", hits);
-        out.put("total_matches", scan.totalMatches());
+        out.put("total", scan.totalMatches());
         out.put("scanned", scan.scanned());
-        out.put("truncated", scan.totalMatches() > hits.size());
+        out.put("offset", page.offset());
+        out.put("has_more", (long) page.offset() + page.limit() < scan.totalMatches());
         return out;
     }
 
     private Map<String, Object> listEntities(ToolArgs args) {
-        BlockPosition pos = args.position();
+        BlockPosition pos = WorldArea.entityCenter(reader, args);
         int radius = args.requiredInt("radius", 1, 64);
         String type = args.optionalResourceId("type", null);
-        int limit = args.optionalInt("limit", Paging.DEFAULT_LIMIT, 1, Paging.MAX_LIMIT);
-        WorldReader.EntityScan scan = reader.listEntities(pos, radius, type, limit);
+        Paging page = args.paging();
+        WorldReader.EntityScan scan = reader.listEntities(pos, radius, type, page.offset(), page.limit());
         if (scan == null) {
             return Answers.notLoaded(pos);
         }
@@ -325,9 +331,11 @@ public final class WorldTools implements ToolGroup {
             list.add(m);
         }
         Map<String, Object> out = new LinkedHashMap<>();
+        out.put("dimension", pos.dimension());
         out.put("entities", list);
         out.put("total", scan.total());
-        out.put("truncated", scan.total() > list.size());
+        out.put("offset", page.offset());
+        out.put("has_more", (long) page.offset() + page.limit() < scan.total());
         out.put("untrusted", untrusted);
         return out;
     }

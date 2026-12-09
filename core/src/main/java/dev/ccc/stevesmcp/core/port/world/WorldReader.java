@@ -88,22 +88,27 @@ public interface WorldReader {
 
     PlayerDetail getPlayer(String name);
 
+    default BlockPosition playerPosition(String name) {
+        PlayerSummary p = getPlayer(name).summary();
+        return new BlockPosition(p.dimension(), (int) Math.floor(p.x()), (int) Math.floor(p.y()), (int) Math.floor(p.z()));
+    }
+
     OfflinePlayer getOfflinePlayer(String nameOrUuid);
 
     PlayerInventory getPlayerInventory(String name, boolean detail);
 
     Page<String> listRegistry(String registry, String search, int offset, int limit);
 
-    WorldState worldState(String dimension);
+    WorldState worldState(String dimension, boolean includeRules);
 
     /** Null when the chunk is not loaded. */
     BlockInfo getBlock(BlockPosition pos);
 
     BlockScan queryBlocks(String dimension, int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
-                          String block, int limit);
+                          String block, int offset, int limit, boolean detail);
 
     /** Null when the chunk of the centre is not loaded. */
-    EntityScan listEntities(BlockPosition center, int radius, String type, int limit);
+    EntityScan listEntities(BlockPosition center, int radius, String type, int offset, int limit);
 
     /** A stable page of recipes indexed by output item and optionally filtered by type or serializer. */
     RecipePage recipes(String item, String type, int offset, int limit);

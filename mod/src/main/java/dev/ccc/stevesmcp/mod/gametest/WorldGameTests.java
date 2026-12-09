@@ -75,11 +75,11 @@ public final class WorldGameTests {
         Map<String, Object> out = call(helper, "query_blocks", box);
         // The box also covers whatever the test area puts around the template (floor, barriers), so only check
         // that the two placed blocks are among the matches, and count gold exactly.
-        helper.assertTrue(out.get("total_matches") instanceof Number n && n.intValue() >= 2,
-                "matches " + out.get("total_matches"));
+        helper.assertTrue(out.get("total") instanceof Number n && n.intValue() >= 2,
+                "matches " + out.get("total"));
         box.put("block", "minecraft:gold_block");
         Map<String, Object> gold = call(helper, "query_blocks", box);
-        helper.assertTrue(Integer.valueOf(1).equals(gold.get("total_matches")), "gold matches " + gold);
+        helper.assertTrue(Integer.valueOf(1).equals(gold.get("total")), "gold matches " + gold);
         helper.succeed();
     }
 

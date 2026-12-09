@@ -22,18 +22,35 @@ Common result conventions:
 | Tool | Arguments | Returns |
 |---|---|---|
 | `server_info` | optional `all_dimensions` (default false) | Minecraft, NeoForge and mod version, uptime, player count, list of loaded integrations, and TPS and MSPT per dimension, slowest (highest MSPT) first: the 10 slowest unless `all_dimensions` is true; `dimension_count` is the number of loaded dimensions |
-| `list_players` | none | online players: name, uuid, dimension, position, game mode, health, food |
-| `get_player` | `player` | one online player: the above plus XP level, effects, spawn point |
-| `get_player_inventory` | `player`, optional `detail` | main inventory, armour, offhand, ender chest (occupied slots only), and `curios`: occupied Curios slots as `{slot_type, index, item, count, ...}` (equipped stacks, not cosmetic ones). `curios` is left out when Curios is not installed. Backpacks: `read_backpack` |
+| `list_players` | optional `offset`, `limit` | online players: name, UUID, dimension, x/y/z, game mode, health (2 = one heart), food (0–20), paged by name then UUID |
+| `get_player` | `player` (online name or UUID) | one online player: the above plus XP level, effects (ticks), spawn point |
+| `get_offline_player` | `player` (offline name or UUID) | UUID, last x/y/z and dimension, `last_seen` (ISO-8601, file mtime), health, XP level, `inventory` (20 largest stacks, with saved slot), `inventory_total`, `inventory_truncated` when cut, and `ender_chest_count` (occupied slots). Online players must use `get_player` |
+| `get_player_inventory` | `player` (online name or UUID), optional `detail` | main inventory, armour, offhand, ender chest (occupied slots only), and `curios`: occupied Curios slots as `{slot_type, index, item, count, kind, ...}` (equipped stacks, not cosmetic ones). `curios` is left out when Curios is not installed. Backpacks: `read_backpack` |
 | `list_mods` | optional `search`, `offset`, `limit` | loaded mods: id, name, version |
-| `list_registry` | `registry`, optional `search`, `offset`, `limit` | ids in a registry (items, blocks, fluids, entity types...) |
-| `get_world_state` | optional `dimension` | time, day, weather, difficulty, game rules |
+| `list_registry` | `registry`, optional `search`, `offset`, `limit` | ids in a registry (items, blocks, fluids, entity types...); search matches ids, not display names |
+| `get_world_state` | optional `dimension`, `include_rules` (default false) | time in ticks, day, weather, difficulty; `game_rules` only with `include_rules: true` |
 | `get_block` | position | block id, block state properties, block entity type, whether it has an item, fluid or energy handler |
-| `query_blocks` | `dimension`, box `min_x`..`max_z`, optional `block`, `limit` | non-air blocks in a box (max 32768 blocks scanned) |
-| `list_entities` | position, `radius` (1-64), optional `type`, `limit` | entities nearest first |
-| `read_log` | optional `lines`, `level`, `search` | newest server log lines, IPs masked |
+| `query_blocks` | box `min_x`..`max_z` and optional `dimension`, **or** online `player` (name or UUID) and optional `radius` (1–15 blocks, default 8); optional `block`, `detail`, `offset`, `limit` | non-air blocks in a loaded box (max 32768 positions); `total`, `offset`, `has_more`, `scanned`. Non-default state properties only with `detail: true` |
+| `list_entities` | position **or** online `player` (name or UUID), `radius` (1–64 blocks), optional `type`, `offset`, `limit` | entities nearest first (ties by UUID), dimension, `total`, `offset`, `has_more` |
+| `read_log` | optional `lines` (default 20, max 200; above 50 needs `level` or `search`), `level`, `search` | newest matching server log lines, up to 400 code points each; `matched` in the scanned tail, `truncated` and `truncated_reason` when limited by the byte or line budget |
 | `read_events` | optional `after`, `run`, `limit` | chat, join, leave, death and advancement events since a cursor: `events` (sequence, time, type, player, text), `cursor`, `latest`, `run` (random per server start), `dropped`, `reset`, `has_more`. Newest 500 kept in memory; a cursor from another run or ahead of the feed answers `reset: true` with the newest events |
-| `get_recipes` | `item`, optional `type`, `limit` | recipes that produce the item, from the live recipe manager (KubeJS changes included): id, type, ingredients (first 5 alternatives as item ids, `tags` when the ingredient is a tag, `alternatives` = total), result and count |
+| `get_recipes` | `item`, optional `type` (recipe type or serializer id), `offset`, `limit` (default 5) | recipes indexed by output, sorted by recipe id; `total`, `offset`, `has_more`. Rows show id, type, ingredients (first 5 alternatives per ingredient and known tags), result, and `result_count` (null if unknown for an inferred output). `result_inferred: true` marks a codec-derived match; `ingredients_truncated` indicates the 32-ingredient cap |
+
+`get_offline_player` reads `<overworld save>/playerdata/<uuid>.dat` directly; it does not load a player or
+run data migration. Names come from the server's saved `usercache.json` or, in offline mode, the exact-case
+vanilla offline UUID. If the name is no longer cached, supply the UUID. `last_seen` is the save time,
+not a login/logout event timestamp. Inventory summaries do not expand nested items or include custom names.
+
+`read_log` exposes text written by mods, not just vanilla. It strips terminal escapes and invisible controls
+and masks common credentials, Discord webhooks, IPs and home paths. This is best-effort redaction, not a
+secrecy guarantee; operators can disable the tool with `disabledTools`. Filters match only cleaned lines in
+the last 256 KiB. Both `read_log` and `read_events` run without submitting work to the game thread.
+
+The recipe index is built at server start and refreshed on NeoForge 21.1's `OnDatapackSyncEvent` when
+`getPlayer() == null` (the post-reload broadcast, not a player join). Recipes without a direct item output
+are inferred from encoded `id`/`item` fields under result/output keys. Dynamic outputs and unsupported
+codec shapes may still be missing. `incomplete_recipes`, when present, counts unresolved or capped
+recipes across the index, not missing matches for the requested item.
 
 ## Containers (always available)
 

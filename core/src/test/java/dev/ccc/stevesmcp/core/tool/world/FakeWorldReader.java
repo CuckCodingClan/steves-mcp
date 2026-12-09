@@ -69,8 +69,9 @@ final class FakeWorldReader implements WorldReader {
     }
 
     @Override
-    public WorldState worldState(String dimension) {
-        return new WorldState(dimension, 100, 6000, 0, "clear", "normal", Map.of("doDaylightCycle", "true"));
+    public WorldState worldState(String dimension, boolean includeRules) {
+        return new WorldState(dimension, 100, 6000, 0, "clear", "normal",
+                includeRules ? Map.of("doDaylightCycle", "true") : Map.of());
     }
 
     @Override
@@ -81,24 +82,30 @@ final class FakeWorldReader implements WorldReader {
         return new BlockInfo("minecraft:chest", Map.of("facing", "north"), "minecraft:chest", true, false, false);
     }
 
+    record Box(String dimension, int x1, int y1, int z1, int x2, int y2, int z2) {}
+    Box lastBox;
+    BlockPosition lastCenter;
+
     @Override
     public BlockScan queryBlocks(String dimension, int x1, int y1, int z1, int x2, int y2, int z2, String block,
-                                 int limit) {
+                                 int offset, int limit, boolean detail) {
+        lastBox = new Box(dimension, x1, y1, z1, x2, y2, z2);
         if (x2 > 1000) {
             throw new ToolNotAvailableException("chunk at x=1000 is not loaded");
         }
         List<BlockHit> all = List.of(new BlockHit(0, 1, 0, "minecraft:stone", Map.of()),
-                new BlockHit(1, 1, 0, "minecraft:chest", Map.of("facing", "east")));
-        List<BlockHit> hits = all.subList(0, Math.min(limit, all.size()));
-        return new BlockScan(hits, all.size(), 10);
+                new BlockHit(1, 1, 0, "minecraft:chest", detail ? Map.of("facing", "east") : Map.of()));
+        return new BlockScan(Page.of(all, offset, limit).items(), all.size(), 10);
     }
 
     @Override
-    public EntityScan listEntities(BlockPosition c, int radius, String type, int limit) {
+    public EntityScan listEntities(BlockPosition c, int radius, String type, int offset, int limit) {
+        lastCenter = c;
         if (c.x() > 1000) {
             return null;
         }
-        return new EntityScan(List.of(new EntityInfo("minecraft:pig", "u1", "Bacon\u0007", 1, 2, 3, 2.5, 10.0)), 1);
+        var all = List.of(new EntityInfo("minecraft:pig", "u1", "Bacon\u0007", 1, 2, 3, 2.5, 10.0));
+        return new EntityScan(Page.of(all, offset, limit).items(), all.size());
     }
 
     @Override

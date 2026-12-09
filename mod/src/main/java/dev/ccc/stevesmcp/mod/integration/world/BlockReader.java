@@ -61,12 +61,13 @@ final class BlockReader {
 
     /** The caller has checked the volume; every chunk of the box must be loaded or this throws via {@code unloaded}. */
     static WorldReader.BlockScan scan(ServerLevel level, int x1, int y1, int z1, int x2, int y2, int z2,
-                                      Block only, int limit, java.util.function.Consumer<String> unloaded) {
+                                      Block only, int offset, int limit, boolean detail,
+                                      java.util.function.Consumer<String> unloaded) {
         for (int cx = x1 >> 4; cx <= x2 >> 4; cx++) {
             for (int cz = z1 >> 4; cz <= z2 >> 4; cz++) {
                 if (!level.hasChunkAt(new BlockPos(cx << 4, level.getMinBuildHeight(), cz << 4))) {
                     unloaded.accept("chunk " + cx + "," + cz + " (blocks " + (cx << 4) + "," + (cz << 4)
-                            + ") is not loaded");
+                            + ") is not loaded; try a smaller box or wait until the chunk is loaded");
                 }
             }
         }
@@ -86,12 +87,12 @@ final class BlockReader {
                     if (state.isAir() || only != null && state.getBlock() != only) {
                         continue;
                     }
-                    matches++;
-                    if (hits.size() < limit) {
+                    int index = matches++;
+                    if (index >= offset && (long) index < (long) offset + limit) {
                         try {
                             hits.add(new WorldReader.BlockHit(x, y, z,
                                     Ids.id(BuiltInRegistries.BLOCK, state.getBlock()),
-                                    properties(state, true)));
+                                    detail ? properties(state, true) : Map.of()));
                         } catch (RuntimeException | LinkageError e) {
                             Skipped.one(e);
                         }
@@ -102,7 +103,8 @@ final class BlockReader {
         return new WorldReader.BlockScan(hits, matches, scanned);
     }
 
-    static WorldReader.EntityScan entities(ServerLevel level, BlockPosition c, int radius, String type, int limit) {
+    static WorldReader.EntityScan entities(ServerLevel level, BlockPosition c, int radius, String type, int offset,
+                                           int limit) {
         BlockPos centre = new BlockPos(c.x(), c.y(), c.z());
         if (level.isOutsideBuildHeight(centre) || !level.hasChunkAt(centre)) {
             return null;
@@ -128,7 +130,8 @@ final class BlockReader {
                 Skipped.one(err);
             }
         }
-        all.sort(Comparator.comparingDouble(WorldReader.EntityInfo::distance));
-        return new WorldReader.EntityScan(all.subList(0, Math.min(limit, all.size())), all.size());
+        all.sort(Comparator.comparingDouble(WorldReader.EntityInfo::distance).thenComparing(WorldReader.EntityInfo::uuid));
+        var page = dev.ccc.stevesmcp.core.port.Page.of(all, offset, limit);
+        return new WorldReader.EntityScan(page.items(), page.total());
     }
 }

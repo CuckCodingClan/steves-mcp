@@ -8,7 +8,6 @@ import dev.ccc.stevesmcp.core.tool.ToolArgException;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -46,7 +45,8 @@ public final class NeoForgeWorldReader implements WorldReader {
         }
         ServerLevel level = server.getLevel(ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, id));
         if (level == null) {
-            throw new ToolNotAvailableException("dimension " + dimension + " is not loaded");
+            throw new ToolNotAvailableException("dimension " + dimension
+                    + " is not loaded; see server_info with all_dimensions=true");
         }
         return level;
     }
@@ -64,6 +64,13 @@ public final class NeoForgeWorldReader implements WorldReader {
     @Override
     public OfflinePlayer getOfflinePlayer(String nameOrUuid) {
         return OfflinePlayerReader.read(server, nameOrUuid);
+    }
+
+    @Override
+    public BlockPosition playerPosition(String name) {
+        ServerPlayer p = player(name);
+        BlockPos pos = p.blockPosition();
+        return new BlockPosition(p.level().dimension().location().toString(), pos.getX(), pos.getY(), pos.getZ());
     }
 
     private static PlayerSummary summary(ServerPlayer p) {
@@ -189,19 +196,21 @@ public final class NeoForgeWorldReader implements WorldReader {
     }
 
     @Override
-    public WorldState worldState(String dimension) {
+    public WorldState worldState(String dimension, boolean includeRules) {
         ServerLevel level = level(dimension);
-        Map<String, String> rules = new LinkedHashMap<>();
-        GameRules gr = level.getGameRules();
-        GameRules.visitGameRuleTypes(new GameRules.GameRuleTypeVisitor() {
-            @Override
-            public <T extends GameRules.Value<T>> void visit(GameRules.Key<T> key, GameRules.Type<T> type) {
-                rules.put(key.getId(), gr.getRule(key).serialize());
-            }
-        });
+        Map<String, String> rules = new java.util.TreeMap<>();
+        if (includeRules) {
+            GameRules gr = level.getGameRules();
+            GameRules.visitGameRuleTypes(new GameRules.GameRuleTypeVisitor() {
+                @Override
+                public <T extends GameRules.Value<T>> void visit(GameRules.Key<T> key, GameRules.Type<T> type) {
+                    rules.put(key.getId(), gr.getRule(key).serialize());
+                }
+            });
+        }
         String weather = level.isThundering() ? "thunder" : level.isRaining() ? "rain" : "clear";
         return new WorldState(dimension, level.getGameTime(), level.getDayTime(), level.getDayTime() / 24000L,
-                weather, level.getDifficulty().getKey(), new java.util.TreeMap<>(rules));
+                weather, level.getDifficulty().getKey(), rules);
     }
 
     @Override
@@ -211,7 +220,7 @@ public final class NeoForgeWorldReader implements WorldReader {
 
     @Override
     public BlockScan queryBlocks(String dimension, int x1, int y1, int z1, int x2, int y2, int z2, String block,
-                                 int limit) {
+                                 int offset, int limit, boolean detail) {
         Block only = null;
         if (block != null) {
             ResourceLocation id = ResourceLocation.tryParse(block);
@@ -220,14 +229,14 @@ public final class NeoForgeWorldReader implements WorldReader {
                 throw new ToolArgException("unknown block: " + block);
             }
         }
-        return BlockReader.scan(level(dimension), x1, y1, z1, x2, y2, z2, only, limit, msg -> {
+        return BlockReader.scan(level(dimension), x1, y1, z1, x2, y2, z2, only, offset, limit, detail, msg -> {
             throw new ToolNotAvailableException(msg);
         });
     }
 
     @Override
-    public EntityScan listEntities(BlockPosition center, int radius, String type, int limit) {
-        return BlockReader.entities(level(center.dimension()), center, radius, type, limit);
+    public EntityScan listEntities(BlockPosition center, int radius, String type, int offset, int limit) {
+        return BlockReader.entities(level(center.dimension()), center, radius, type, offset, limit);
     }
 
     @Override

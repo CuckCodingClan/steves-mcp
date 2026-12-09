@@ -28,16 +28,16 @@ public final class ServerTools implements ToolGroup {
     public static final int MAX_DIMENSIONS = 10;
 
     public static final ToolDescriptor SERVER_INFO = new ToolDescriptor("server_info",
-            "Minecraft, NeoForge and mod version, uptime, player count, TPS and MSPT per dimension (slowest "
-                    + "first, the " + ServerTools.MAX_DIMENSIONS + " slowest unless all_dimensions is true; "
-                    + "dimension_count is the real number), and the optional integrations that are active.",
+            "Server health: Minecraft/NeoForge/mod versions, uptime (s), online player count, TPS (20 = full "
+                    + "speed), MSPT (ms per tick, target ≤50) and active integrations (which tool groups exist). "
+                    + "Shows the 10 slowest dimensions by default. Set all_dimensions=true for all valid dimension ids.",
             ToolDescriptor.schema(Schemas.props("all_dimensions",
                     Schemas.bool("List every dimension instead of the " + ServerTools.MAX_DIMENSIONS
                             + " slowest. Default false.")), List.of()), Capability.SERVER);
 
     public static final ToolDescriptor LIST_MODS = new ToolDescriptor("list_mods",
-            "Loaded mods: id, name, version. Optional case-insensitive search on id or name. "
-                    + "Names come from mod metadata and are marked untrusted.",
+            "Installed mods: id, name and version, paged. Optional case-insensitive search on id or name. "
+                    + "Use this to check whether a mod is installed. Names and versions are untrusted.",
             ToolDescriptor.schema(Schemas.merge(
                     Schemas.props("search", Schemas.string(64, "Text in the mod id or name.")),
                     Schemas.paging()), List.of()), Capability.SERVER);
