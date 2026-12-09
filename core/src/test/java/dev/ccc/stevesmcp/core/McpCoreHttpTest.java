@@ -100,7 +100,8 @@ class McpCoreHttpTest {
                     new McpSchema.CallToolRequest("list_mods", Map.of("bogus", 1)));
             assertTrue(Boolean.TRUE.equals(result.isError()));
             String text = ((McpSchema.TextContent) result.content().get(0)).text();
-            assertTrue(text.contains("unknown argument"), text);
+            // The SDK's schema check (additionalProperties: false) or our own ToolArgs check may answer first.
+            assertTrue(text.contains("unknown argument") || text.contains("'bogus' is not defined"), text);
         }
     }
 
