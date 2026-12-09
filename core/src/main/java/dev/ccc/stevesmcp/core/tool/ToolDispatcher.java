@@ -46,40 +46,46 @@ public final class ToolDispatcher {
     }
 
     public McpSchema.CallToolResult call(ToolDescriptor tool, Map<String, Object> arguments) {
+        return call(tool, arguments, null, null);
+    }
+
+    public McpSchema.CallToolResult call(ToolDescriptor tool, Map<String, Object> arguments, String remote,
+                                         String session) {
         Map<String, Object> args = arguments == null ? Map.of() : arguments;
         long start = System.nanoTime();
         if (!inFlight.tryAcquire()) {
-            return finish(tool, args, start, AuditEntry.REFUSED, BUSY, true);
+            return finish(tool, args, start, AuditEntry.REFUSED, BUSY, true, remote, session);
         }
         try {
             ToolArgs checked = ToolArgs.of(args, tool);
             Map<String, Object> answer = gameThread.call(() -> run(tool, checked), timeout);
             String json = McpJsonDefaults.getMapper().writeValueAsString(answer);
-            return finish(tool, args, start, AuditEntry.OK, json, false);
-        } catch (ToolArgException e) {
-            return finish(tool, args, start, AuditEntry.ERROR, e.getMessage(), true);
-        } catch (ToolNotAvailableException e) {
-            return finish(tool, args, start, AuditEntry.ERROR, e.getMessage(), true);
+            return finish(tool, args, start, AuditEntry.OK, json, false, remote, session);
+        } catch (ToolArgException | ToolNotAvailableException e) {
+            return finish(tool, args, start, AuditEntry.ERROR, e.getMessage(), true, remote, session);
         } catch (TimeoutException e) {
             return finish(tool, args, start, AuditEntry.TIMEOUT,
-                    "the game did not answer within " + timeout.toMillis() + " ms", true);
+                    "the game did not answer within " + timeout.toMillis() + " ms", true, remote, session);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return finish(tool, args, start, AuditEntry.ERROR, "the call was interrupted", true);
-        } catch (Exception e) {
+            return finish(tool, args, start, AuditEntry.ERROR, "the call was interrupted", true, remote, session);
+        } catch (Exception | LinkageError e) {
+            String id = java.util.UUID.randomUUID().toString().substring(0, 8);
+            System.getLogger(ToolDispatcher.class.getName()).log(System.Logger.Level.WARNING,
+                    "Tool " + tool.name() + " failed (id " + id + ")", e);
             return finish(tool, args, start, AuditEntry.ERROR,
-                    "tool failed: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()), true);
+                    "internal error, see server log (id " + id + ")", true, remote, session);
         } finally {
             inFlight.release();
         }
     }
 
     private McpSchema.CallToolResult finish(ToolDescriptor tool, Map<String, Object> args, long startNanos,
-                                            String outcome, String text, boolean isError) {
+                                            String outcome, String text, boolean isError, String remote, String session) {
         long millis = (System.nanoTime() - startNanos) / 1_000_000;
         try {
             audit.append(new AuditEntry(clock.instant(), tool.name(), args, millis, outcome,
-                    text.getBytes(StandardCharsets.UTF_8).length));
+                    text.getBytes(StandardCharsets.UTF_8).length, remote, session));
         } catch (RuntimeException e) {
             // An audit failure must not turn a read into an error; JsonlAuditLog already logs it.
         }
