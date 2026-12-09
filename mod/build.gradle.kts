@@ -44,7 +44,7 @@ dependencies {
     }
     // Dev runs (server, gameTestServer) load the mod from its class folder, not from the shaded jar, so core and
     // its libraries must be put on the run's classpath explicitly.
-    additionalRuntimeClasspath(project(":core")) {
+    "additionalRuntimeClasspath"(project(":core")) {
         exclude(group = "org.slf4j", module = "slf4j-api")
     }
 }
