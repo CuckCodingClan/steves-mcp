@@ -99,7 +99,8 @@ class McpCoreHttpTest {
             McpSchema.CallToolResult result = client.callTool(
                     new McpSchema.CallToolRequest("list_mods", Map.of("bogus", 1)));
             assertTrue(Boolean.TRUE.equals(result.isError()));
-            assertTrue(((McpSchema.TextContent) result.content().get(0)).text().contains("unknown argument"));
+            String text = ((McpSchema.TextContent) result.content().get(0)).text();
+            assertTrue(text.contains("unknown argument"), text);
         }
     }
 
