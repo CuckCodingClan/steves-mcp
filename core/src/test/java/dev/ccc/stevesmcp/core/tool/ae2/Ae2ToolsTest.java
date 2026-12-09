@@ -64,12 +64,12 @@ class Ae2ToolsTest {
             long sum = 0;
             int variants = 0;
             for (StoredKey k : keys) {
-                if (k.kind().equals(kind) && k.id().equals(id)) {
+                if ((kind.isEmpty() || k.kind().equals(kind)) && k.id().equals(id)) {
                     sum += k.amount();
                     variants++;
                 }
             }
-            return new KeyInfo(kind, id, sum, variants, true, 2, "Name", variants > 1);
+            return new KeyInfo(kind.isEmpty() ? "item" : kind, id, sum, variants, true, 2, "Name", variants > 1);
         }
 
         @Override
