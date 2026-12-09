@@ -36,7 +36,10 @@ public interface WorldReader {
     record PlayerDetail(PlayerSummary summary, int xpLevel, List<Effect> effects, Spawn spawn) {
     }
 
-    /** {@code curios} is null when Curios is not read (it is not, in this build). */
+    /**
+     * {@code curios} is null when Curios is not installed; its slots carry the slot type (e.g. {@code back}) as
+     * {@code label} and the index within that type as {@code slot}.
+     */
     record PlayerInventory(String player, List<Slot> main, List<Slot> armor, List<Slot> offhand,
                            List<Slot> enderChest, List<Slot> curios) {
     }

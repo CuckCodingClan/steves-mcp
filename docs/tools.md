@@ -24,7 +24,7 @@ Common result conventions:
 | `server_info` | optional `all_dimensions` (default false) | Minecraft, NeoForge and mod version, uptime, player count, list of loaded integrations, and TPS and MSPT per dimension, slowest (highest MSPT) first: the 10 slowest unless `all_dimensions` is true; `dimension_count` is the number of loaded dimensions |
 | `list_players` | none | online players: name, uuid, dimension, position, game mode, health, food |
 | `get_player` | `player` | one online player: the above plus XP level, effects, spawn point |
-| `get_player_inventory` | `player`, optional `detail` | main inventory, armour, offhand, ender chest (occupied slots only). **Curios slots are not read** (no compile dependency); `curios` is `"not read"`. Backpacks: `read_backpack` |
+| `get_player_inventory` | `player`, optional `detail` | main inventory, armour, offhand, ender chest (occupied slots only), and `curios`: occupied Curios slots as `{slot_type, index, item, count, ...}` (equipped stacks, not cosmetic ones). `curios` is left out when Curios is not installed. Backpacks: `read_backpack` |
 | `list_mods` | optional `search`, `offset`, `limit` | loaded mods: id, name, version |
 | `list_registry` | `registry`, optional `search`, `offset`, `limit` | ids in a registry (items, blocks, fluids, entity types...) |
 | `get_world_state` | optional `dimension` | time, day, weather, difficulty, game rules |

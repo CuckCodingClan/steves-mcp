@@ -12,6 +12,9 @@ import java.util.Map;
 /** A reader with one player ("Steve"), one chest and a few registry ids. */
 final class FakeWorldReader implements WorldReader {
 
+    /** Curios slots returned by getPlayerInventory; null means Curios is not installed. */
+    List<Slot> curios = null;
+
     static final PlayerSummary STEVE = new PlayerSummary("Steve", "00000000-0000-0000-0000-000000000001",
             "minecraft:overworld", 1.234, 64, -5.5, "survival", 20, 18);
 
@@ -41,7 +44,7 @@ final class FakeWorldReader implements WorldReader {
                 List.of(new Slot(0, null, sword)),
                 List.of(new Slot(3, "head", new StackInfo("minecraft:iron_helmet", 1, null, null))),
                 List.of(), List.of(new Slot(2, null, new StackInfo("minecraft:diamond", 5_000_000_000L, null, null))),
-                null);
+                curios);
     }
 
     @Override

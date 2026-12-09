@@ -48,6 +48,19 @@ final class WorldAnswers {
         return out;
     }
 
+    /** Curios slots: {@code slot_type, index}, then the stack. */
+    static List<Map<String, Object>> curios(List<WorldReader.Slot> slots) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (WorldReader.Slot slot : slots) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("slot_type", slot.label());
+            m.put("index", slot.slot());
+            m.putAll(stack(slot.stack()));
+            out.add(m);
+        }
+        return out;
+    }
+
     static boolean anyUntrusted(List<List<WorldReader.Slot>> lists) {
         for (List<WorldReader.Slot> list : lists) {
             for (WorldReader.Slot s : list) {

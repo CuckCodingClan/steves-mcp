@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ccc.stevesmcp.core.port.Capability;
 import dev.ccc.stevesmcp.core.port.world.EventBuffer;
+import dev.ccc.stevesmcp.core.port.world.WorldReader;
 import dev.ccc.stevesmcp.core.tool.ToolArgException;
 import dev.ccc.stevesmcp.core.tool.ToolArgs;
 import dev.ccc.stevesmcp.core.tool.ToolDescriptor;
@@ -86,10 +87,40 @@ class WorldToolsTest {
         assertEquals(Map.of("damage", 3, "max_damage", 1561), sword.get("components"));
         assertEquals("head", list(out.get("armor")).get(0).get("label"));
         assertEquals(5_000_000_000L, list(out.get("ender_chest")).get(0).get("count"));
-        assertEquals("not read", out.get("curios"));
+        assertFalse(out.containsKey("curios")); // Curios not installed
         assertEquals(true, out.get("untrusted"));
         Map<String, Object> plain = call(tools(), "get_player_inventory", Map.of("player", "Steve"));
         assertFalse(list(plain.get("main")).get(0).containsKey("components"));
+    }
+
+    @Test
+    void inventoryListsCuriosSlotsWithTypeAndIndex() {
+        FakeWorldReader reader = new FakeWorldReader();
+        reader.curios = List.of(
+                new WorldReader.Slot(0, "back", new WorldReader.StackInfo("sophisticatedbackpacks:backpack", 1,
+                        null, null)),
+                new WorldReader.Slot(1, "ring", new WorldReader.StackInfo("minecraft:gold_ingot", 1,
+                        "My\u0007Ring", null)));
+        WorldTools t = new WorldTools(reader, new EventBuffer(), new LogTail(dir.resolve("latest.log")));
+        Map<String, Object> out = call(t, "get_player_inventory", Map.of("player", "Steve"));
+        List<Map<String, Object>> curios = list(out.get("curios"));
+        assertEquals(2, curios.size());
+        assertEquals("back", curios.get(0).get("slot_type"));
+        assertEquals(0, curios.get(0).get("index"));
+        assertEquals("sophisticatedbackpacks:backpack", curios.get(0).get("item"));
+        assertEquals(1L, curios.get(0).get("count"));
+        assertEquals("ring", curios.get(1).get("slot_type"));
+        assertEquals(1, curios.get(1).get("index"));
+        assertEquals(true, curios.get(1).get("untrusted"));
+        assertEquals(true, out.get("untrusted"));
+    }
+
+    @Test
+    void emptyCuriosIsAnEmptyList() {
+        FakeWorldReader reader = new FakeWorldReader();
+        reader.curios = List.of();
+        WorldTools t = new WorldTools(reader, new EventBuffer(), new LogTail(dir.resolve("latest.log")));
+        assertEquals(List.of(), call(t, "get_player_inventory", Map.of("player", "Steve")).get("curios"));
     }
 
     @Test

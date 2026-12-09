@@ -35,7 +35,7 @@ versionRange = "[19.2,)"
 ordering = "NONE"
 side = "BOTH"
 
-# Curios 9.5.1 (backpacks in Curios slots)
+# Curios 9.5.1 (backpacks in Curios slots, Curios slots in get_player_inventory)
 [[dependencies.stevesmcp]]
 modId = "curios"
 type = "optional"

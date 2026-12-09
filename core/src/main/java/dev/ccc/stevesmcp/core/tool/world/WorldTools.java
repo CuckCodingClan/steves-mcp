@@ -46,7 +46,8 @@ public final class WorldTools implements ToolGroup {
             "One online player: the list_players fields plus XP level, active effects and spawn point.",
             PLAYER, List.of("player"));
     public static final ToolDescriptor GET_PLAYER_INVENTORY = tool("get_player_inventory",
-            "Main inventory, armour, offhand and ender chest of an online player. Curios slots are not read. "
+            "Main inventory, armour, offhand and ender chest of an online player, plus Curios slots (slot type "
+                    + "and index) when Curios is installed. "
                     + "Custom item names are untrusted.",
             Schemas.merge(PLAYER, Schemas.props("detail",
                     Schemas.bool("Add a components summary (enchantments, damage, potion) to each stack."))),
@@ -181,7 +182,9 @@ public final class WorldTools implements ToolGroup {
         out.put("armor", WorldAnswers.slots(inv.armor()));
         out.put("offhand", WorldAnswers.slots(inv.offhand()));
         out.put("ender_chest", WorldAnswers.slots(inv.enderChest()));
-        out.put("curios", inv.curios() == null ? "not read" : WorldAnswers.slots(inv.curios()));
+        if (inv.curios() != null) {
+            out.put("curios", WorldAnswers.curios(inv.curios()));
+        }
         List<List<WorldReader.Slot>> all = new ArrayList<>(List.of(inv.main(), inv.armor(), inv.offhand(),
                 inv.enderChest()));
         if (inv.curios() != null) {

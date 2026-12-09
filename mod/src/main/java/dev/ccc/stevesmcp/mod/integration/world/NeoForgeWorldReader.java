@@ -26,6 +26,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Block;
+import net.neoforged.fml.ModList;
 
 /** Reads the game for the {@code world} tools. Server thread only. Never loads chunks, never changes anything. */
 public final class NeoForgeWorldReader implements WorldReader {
@@ -113,8 +114,17 @@ public final class NeoForgeWorldReader implements WorldReader {
         }
         List<Slot> offhand = slots(inv.offhand, null, detail);
         List<Slot> ender = slots(p.getEnderChestInventory(), detail);
-        // Curios is not read: no compile dependency on it.
-        return new PlayerInventory(p.getGameProfile().getName(), main, armor, offhand, ender, null);
+        List<Slot> curios = null;
+        if (ModList.get().isLoaded("curios")) {
+            // Separate class: only loaded when Curios is there.
+            try {
+                curios = CuriosSlots.read(p, detail);
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+                curios = List.of();
+            }
+        }
+        return new PlayerInventory(p.getGameProfile().getName(), main, armor, offhand, ender, curios);
     }
 
     private static List<Slot> slots(List<ItemStack> stacks, String label, boolean detail) {

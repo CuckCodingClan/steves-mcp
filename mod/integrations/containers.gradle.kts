@@ -1,5 +1,5 @@
 // Containers group (always on, capabilities only) needs no mod. The backpacks group compiles against Sophisticated
-// Backpacks/Core and Curios; Sophisticated Storage and (for GameTests) Functional Storage + Titanium run locally.
+// Backpacks/Core and Curios (the Curios api is also used by world's CuriosSlots); Sophisticated Storage and (for GameTests) Functional Storage + Titanium run locally.
 // Versions are the ones ATM10 8.1 ships; see research/storage-mods.md section 6 (file ids UNVERIFIED).
 repositories {
     maven("https://www.cursemaven.com") { content { includeGroup("curse.maven") } }
