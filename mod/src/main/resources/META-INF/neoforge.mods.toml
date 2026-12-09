@@ -33,3 +33,10 @@ side = "BOTH"
 # versionRange = "[19.2,)"
 # ordering = "AFTER"
 # side = "BOTH"
+
+[[dependencies.stevesmcp]]
+modId = "mekanism"
+type = "optional"
+versionRange = "[10.7.19,)"
+ordering = "NONE"
+side = "BOTH"

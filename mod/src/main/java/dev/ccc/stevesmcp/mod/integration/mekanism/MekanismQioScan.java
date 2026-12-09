@@ -1,0 +1,63 @@
+package dev.ccc.stevesmcp.mod.integration.mekanism;
+
+import dev.ccc.stevesmcp.core.port.mekanism.MekanismData;
+import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import mekanism.common.content.qio.IQIOFrequencyHolder;
+import mekanism.common.content.qio.QIODriveData;
+import mekanism.common.content.qio.QIOFrequency;
+import mekanism.common.lib.inventory.HashedItem;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
+
+/** QIO frequency reads. Only the frequency API is used; nothing is inserted, extracted or created. */
+final class MekanismQioScan {
+
+    private MekanismQioScan() {
+    }
+
+    /** The frequency of a QIO block; {@code getQIOFrequency} only looks it up and never creates one. */
+    private static QIOFrequency frequency(BlockEntity be) {
+        if (!(be instanceof IQIOFrequencyHolder holder)) {
+            throw new ToolNotAvailableException("not a QIO block: "
+                    + BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType()));
+        }
+        QIOFrequency f = holder.getQIOFrequency();
+        if (f == null || !f.isValid() || f.isRemoved()) {
+            throw new ToolNotAvailableException("this QIO block has no frequency set");
+        }
+        return f;
+    }
+
+    static MekanismData.QioInfo info(BlockEntity be) {
+        QIOFrequency f = frequency(be);
+        List<MekanismData.QioDrive> drives = new ArrayList<>();
+        for (QIODriveData d : f.getAllDrives()) {
+            QIODriveData.QIODriveKey key = d.getKey();
+            BlockPos at = key.holder().getBlockPos();
+            ItemStack stack = key.getDriveStack();
+            drives.add(new MekanismData.QioDrive(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
+                    at.getX(), at.getY(), at.getZ(), key.driveSlot(), d.getTotalCount(), d.getCountCapacity(),
+                    d.getTotalTypes(), d.getTypeCapacity()));
+        }
+        return new MekanismData.QioInfo(true, f.getName(), f.getTotalItemCount(), f.getTotalItemCountCapacity(),
+                f.getTotalItemTypes(false), f.getTotalItemTypeCapacity(), drives);
+    }
+
+    static MekanismData.QioItems items(BlockEntity be) {
+        QIOFrequency f = frequency(be);
+        List<MekanismData.QioStack> stacks = new ArrayList<>();
+        // The map is live and only mutated on the server thread, which is where we are.
+        for (Map.Entry<HashedItem, QIOFrequency.QIOItemTypeData> e : f.getItemDataMap().entrySet()) {
+            ItemStack template = e.getKey().getInternalStack();
+            String name = MekanismBlockScan.customName(template);
+            stacks.add(new MekanismData.QioStack(BuiltInRegistries.ITEM.getKey(template.getItem()).toString(),
+                    e.getValue().getCount(), name));
+        }
+        return new MekanismData.QioItems(true, f.getName(), stacks);
+    }
+}
