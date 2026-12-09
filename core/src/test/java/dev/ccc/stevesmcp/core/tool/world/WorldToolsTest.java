@@ -195,13 +195,41 @@ class WorldToolsTest {
         assertEquals(3, lines.size());
         assertTrue(lines.get(0).toString().endsWith("joined from [ip]"));
         assertEquals("[12:00:02] [Server thread/WARN] bad [ip] and [ip] end", lines.get(1));
-        assertEquals(403, lines.get(2).toString().length());
+        assertEquals(400, lines.get(2).toString().length());
         assertEquals(true, out.get("untrusted"));
         Map<String, Object> warn = call(t, "read_log", Map.of("level", "WARN"));
         assertEquals(1, ((List<?>) warn.get("lines")).size());
         Map<String, Object> last = call(t, "read_log", Map.of("lines", 1, "search", "JOINED"));
         assertEquals(1, ((List<?>) last.get("lines")).size());
         assertThrows(ToolArgException.class, () -> call(t, "read_log", Map.of("level", "LOUD")));
+    }
+
+    @Test
+    void redactsSecretsAndCutsAtCodePoints() {
+        String raw = "\033[31mto\u200bken=first\033[0m password=\"second value\" Key=third "
+                + "https://login:fourth@example.test/ http://discord.com/api/v10/webhooks/123/fifth "
+                + "jdbc:mysql://db/test?password=sixth /home/unixUser/config C:\\Users\\winUser\\config\u202e";
+        String line = LogTail.redact(raw);
+        assertEquals("token=[redacted] password=[redacted] Key=[redacted] https://[redacted]@example.test/ "
+                + "[webhook] [jdbc] ~/config ~\\config", line);
+        String prefix = "x".repeat(396);
+        assertEquals(prefix + "😀...", LogTail.redact(prefix + "😀".repeat(10)));
+    }
+
+    @Test
+    void readLogDefaultsAndTruncation() throws IOException {
+        Path log = dir.resolve("latest.log");
+        Files.writeString(log, "x".repeat(LogTail.MAX_BYTES) + "\n" + "[thread/WARN] hi\n".repeat(25));
+        WorldTools t = tools(new EventBuffer(), log);
+        Map<String, Object> out = call(t, "read_log", Map.of());
+        assertEquals(20, ((List<?>) out.get("lines")).size());
+        assertEquals(25, out.get("matched"));
+        assertEquals("log_byte_limit", out.get("truncated_reason"));
+        assertThrows(ToolArgException.class, () -> call(t, "read_log", Map.of("lines", 51)));
+        assertEquals(25, ((List<?>) call(t, "read_log", Map.of("lines", 51, "level", "WARN")).get("lines")).size());
+        assertFalse(t.needsGameThread("read_log"));
+        assertFalse(t.needsGameThread("read_events"));
+        assertTrue(t.needsGameThread("get_player"));
     }
 
     @Test

@@ -57,12 +57,9 @@ public final class LogTail {
         masked = SECRET.matcher(masked).replaceAll("$1=[redacted]");
         masked = HOME.matcher(masked).replaceAll("~");
         masked = IPV4.matcher(IPV6.matcher(masked).replaceAll(IP)).replaceAll(IP);
-        String excerpt = UntrustedText.clean(masked, MAX_LINE - 3);
-        // The helper adds an ellipsis only when it cuts; keep the entire 400-code-point budget.
-        if (masked.codePointCount(0, masked.length()) > MAX_LINE) {
-            return excerpt;
-        }
-        return UntrustedText.clean(masked, MAX_LINE);
+        masked = masked.strip();
+        int limit = masked.codePointCount(0, masked.length()) > MAX_LINE ? MAX_LINE - 3 : MAX_LINE;
+        return UntrustedText.clean(masked, limit);
     }
 
     record Tail(List<String> lines, boolean byteLimit) {}
@@ -79,7 +76,7 @@ public final class LogTail {
             log.seek(start);
             log.readFully(bytes);
             List<String> all = new String(bytes, StandardCharsets.UTF_8).lines().toList();
-            return start > 0 && !all.isEmpty() ? all.subList(1, all.size()) : all;
+            return new Tail(start > 0 && !all.isEmpty() ? all.subList(1, all.size()) : all, start > 0);
         }
     }
 }

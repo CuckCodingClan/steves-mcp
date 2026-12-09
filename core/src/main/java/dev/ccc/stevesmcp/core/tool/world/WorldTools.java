@@ -323,20 +323,23 @@ public final class WorldTools implements ToolGroup {
     }
 
     private Map<String, Object> readLog(ToolArgs args) {
-        int lines = args.optionalInt("lines", 50, 1, MAX_LOG_LINES);
+        int lines = args.optionalInt("lines", 20, 1, MAX_LOG_LINES);
         String level = args.optionalString("level", null, 8);
         if (level != null && !LOG_LEVELS.contains(level)) {
             throw new ToolArgException("level must be one of " + LOG_LEVELS);
         }
         String search = args.optionalString("search", "", 64).strip().toLowerCase(Locale.ROOT);
-        List<String> all;
+        if (lines > 50 && level == null && search.isEmpty()) {
+            throw new ToolArgException("requesting more than 50 lines requires level or search");
+        }
+        LogTail.Tail tail;
         try {
-            all = log.lastLines();
+            tail = log.lastLines();
         } catch (IOException e) {
             throw new ToolNotAvailableException("the log cannot be read: " + e.getClass().getSimpleName());
         }
         List<String> kept = new ArrayList<>();
-        for (String raw : all) {
+        for (String raw : tail.lines()) {
             String line = LogTail.redact(raw);
             if (level != null && !line.contains("/" + level + "]")) {
                 continue;
@@ -350,7 +353,10 @@ public final class WorldTools implements ToolGroup {
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put("lines", out);
         answer.put("matched", kept.size());
-        answer.put("truncated", kept.size() > out.size());
+        answer.put("truncated", tail.byteLimit() || kept.size() > out.size());
+        if (tail.byteLimit() || kept.size() > out.size()) {
+            answer.put("truncated_reason", tail.byteLimit() ? "log_byte_limit" : "line_limit");
+        }
         answer.put("untrusted", true);
         return answer;
     }

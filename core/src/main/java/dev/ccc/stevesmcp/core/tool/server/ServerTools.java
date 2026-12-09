@@ -61,11 +61,6 @@ public final class ServerTools implements ToolGroup {
     }
 
     @Override
-    public boolean needsGameThread(String toolName) {
-        return !toolName.equals("list_mods");
-    }
-
-    @Override
     public Map<String, Object> call(String toolName, ToolArgs args) {
         return switch (toolName) {
             case "server_info" -> serverInfo(args.optionalBoolean("all_dimensions", false));
