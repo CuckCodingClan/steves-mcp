@@ -1,0 +1,25 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "stevesmcp"
+version = "${version}"
+displayName = "Steve's MCP"
+description = '''A read-only Model Context Protocol server for this Minecraft server.
+Binds to 127.0.0.1 by default and needs a bearer token.'''
+authors = "CuckCodingClan"
+
+[[dependencies.stevesmcp]]
+modId = "neoforge"
+type = "required"
+versionRange = "${neoforge_range}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.stevesmcp]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft_range}"
+ordering = "NONE"
+side = "BOTH"
