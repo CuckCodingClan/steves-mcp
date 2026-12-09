@@ -19,6 +19,7 @@ public final class Integrations {
      * {@link Integration}; the supplier keeps the integration class from being instantiated before its mod check.
      */
     public static final List<Supplier<Integration>> ALL = List.of(
+            dev.ccc.stevesmcp.mod.integration.refinedstorage.RefinedStorageIntegration::new,
             ServerIntegration::new
     );
 

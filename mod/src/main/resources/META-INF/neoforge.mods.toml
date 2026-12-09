@@ -33,3 +33,10 @@ side = "BOTH"
 # versionRange = "[19.2,)"
 # ordering = "AFTER"
 # side = "BOTH"
+
+[[dependencies.stevesmcp]]
+modId = "refinedstorage"
+type = "optional"
+versionRange = "[2.0.9,)"
+ordering = "NONE"
+side = "BOTH"
