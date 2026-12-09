@@ -32,9 +32,11 @@ import net.neoforged.fml.ModList;
 public final class NeoForgeWorldReader implements WorldReader {
 
     private final MinecraftServer server;
+    private final RecipeIndex recipes;
 
-    public NeoForgeWorldReader(MinecraftServer server) {
+    NeoForgeWorldReader(MinecraftServer server, RecipeIndex recipes) {
         this.server = server;
+        this.recipes = recipes;
     }
 
     private ServerLevel level(String dimension) {
@@ -223,7 +225,7 @@ public final class NeoForgeWorldReader implements WorldReader {
     }
 
     @Override
-    public List<RecipeInfo> recipes(String item, String type) {
-        return RecipeMapper.recipes(server, item, type);
+    public RecipePage recipes(String item, String type, int offset, int limit) {
+        return recipes.find(item, type, offset, limit);
     }
 }

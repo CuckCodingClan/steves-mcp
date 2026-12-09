@@ -102,6 +102,18 @@ public final class WorldGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void worldGetRecipesInfersMekanismOutput(GameTestHelper helper) {
+        if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
+            Map<String, Object> out = call(helper, "get_recipes", Map.of("item", "mekanism:enriched_redstone",
+                    "type", "mekanism:enriching", "limit", 200));
+            helper.assertTrue(out.get("recipes") instanceof List<?> recipes && recipes.stream().anyMatch(row ->
+                    row instanceof Map<?, ?> r && "mekanism:enriching/enriched/redstone".equals(r.get("id"))
+                            && Boolean.TRUE.equals(r.get("result_inferred"))), "missing inferred recipe: " + out);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void worldListRegistryChest(GameTestHelper helper) {
         Map<String, Object> out = call(helper, "list_registry", Map.of("registry", "minecraft:block", "search", "chest"));
         helper.assertTrue(String.valueOf(out.get("items")).contains("minecraft:chest"), "items " + out.get("items"));

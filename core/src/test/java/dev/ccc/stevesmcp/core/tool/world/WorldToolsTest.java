@@ -276,11 +276,18 @@ class WorldToolsTest {
         assertEquals(List.of("minecraft:cobblestone"), ing.get("items"));
         assertEquals(List.of("minecraft:stone_crafting_materials"), ing.get("tags"));
         assertEquals(4, ing.get("alternatives"));
-        assertEquals(1, first.get("result_count"));
+        assertEquals(1L, first.get("result_count"));
+        assertFalse(first.containsKey("result_inferred"));
+        assertEquals(1, out.get("incomplete_recipes"));
         Map<String, Object> smelt = call(t, "get_recipes", Map.of("item", "minecraft:furnace", "type", "minecraft:smelting"));
         assertEquals(1, list(smelt.get("recipes")).size());
         Map<String, Object> cut = call(t, "get_recipes", Map.of("item", "minecraft:furnace", "limit", 1));
-        assertEquals(true, cut.get("truncated"));
+        assertEquals(true, cut.get("has_more"));
+        Map<String, Object> page = call(t, "get_recipes", Map.of("item", "minecraft:furnace", "offset", 1));
+        assertEquals(1, page.get("offset"));
+        assertEquals(false, page.get("has_more"));
+        assertEquals(true, list(page.get("recipes")).get(0).get("result_inferred"));
+        assertNull(list(page.get("recipes")).get(0).get("result_count"));
     }
 
     @Test

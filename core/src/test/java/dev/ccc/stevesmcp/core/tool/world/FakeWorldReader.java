@@ -91,12 +91,13 @@ final class FakeWorldReader implements WorldReader {
     }
 
     @Override
-    public List<RecipeInfo> recipes(String item, String type) {
+    public RecipePage recipes(String item, String type, int offset, int limit) {
         List<RecipeInfo> all = List.of(
                 new RecipeInfo("minecraft:furnace", "minecraft:crafting_shaped",
                         List.of(new IngredientInfo(List.of("minecraft:cobblestone"), List.of("minecraft:stone_crafting_materials"), 4)),
-                        "minecraft:furnace", 1),
-                new RecipeInfo("x:furnace2", "minecraft:smelting", List.of(), "minecraft:furnace", 1));
-        return type == null ? all : all.stream().filter(r -> r.type().equals(type)).toList();
+                        "minecraft:furnace", 1L, false, false),
+                new RecipeInfo("x:furnace2", "minecraft:smelting", List.of(), "minecraft:furnace", null, true, false));
+        var filtered = type == null ? all : all.stream().filter(r -> r.type().equals(type)).toList();
+        return new RecipePage(Page.of(filtered, offset, limit), 1);
     }
 }

@@ -101,11 +101,14 @@ public final class WorldTools implements ToolGroup {
                             + Paging.DEFAULT_LIMIT + ", max " + Paging.MAX_LIMIT + ".")),
             List.of());
     public static final ToolDescriptor GET_RECIPES = tool("get_recipes",
-            "Recipes producing an item, from the live recipe manager (datapack and KubeJS changes included).",
-            Schemas.props("item", Schemas.resourceId("Result item id."),
-                    "type", Schemas.resourceId("Only this recipe type, e.g. minecraft:crafting_shaped."),
+            "How to make an item: crafting, smelting and modded machine recipes, including datapack/KubeJS changes. "
+                    + "Ingredients show up to 5 alternative ids each and known tags. Filter by type or serializer "
+                    + "(e.g. minecraft:crafting_shaped or mekanism:enriching). Default 5 recipes; page with offset.",
+            Schemas.props("item", Schemas.resourceId("Result item id; find ids with list_registry."),
+                    "type", Schemas.resourceId("Recipe type or serializer id."),
+                    "offset", Schemas.integer(0, Integer.MAX_VALUE, "First result index; default 0."),
                     "limit", Schemas.integer(1, Paging.MAX_LIMIT, "Maximum recipes. Default "
-                            + Paging.DEFAULT_LIMIT + ", max " + Paging.MAX_LIMIT + ".")),
+                            + WorldRecipes.DEFAULT_LIMIT + ", max " + Paging.MAX_LIMIT + ".")),
             List.of("item"));
 
     private static Map<String, Object> coord(String d) {

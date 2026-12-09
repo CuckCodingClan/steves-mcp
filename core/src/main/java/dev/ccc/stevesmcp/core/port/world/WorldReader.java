@@ -73,7 +73,11 @@ public interface WorldReader {
     record IngredientInfo(List<String> items, List<String> tags, int alternatives) {
     }
 
-    record RecipeInfo(String id, String type, List<IngredientInfo> ingredients, String result, int resultCount) {
+    record RecipeInfo(String id, String type, List<IngredientInfo> ingredients, String result, Long resultCount,
+                      boolean resultInferred, boolean ingredientsTruncated) {
+    }
+
+    record RecipePage(Page<RecipeInfo> page, int incompleteRecipes) {
     }
 
     List<PlayerSummary> listPlayers();
@@ -95,6 +99,6 @@ public interface WorldReader {
     /** Null when the chunk of the centre is not loaded. */
     EntityScan listEntities(BlockPosition center, int radius, String type, int limit);
 
-    /** Every recipe producing {@code item} (optionally of one type), in a stable order. */
-    List<RecipeInfo> recipes(String item, String type);
+    /** A stable page of recipes indexed by output item and optionally filtered by type or serializer. */
+    RecipePage recipes(String item, String type, int offset, int limit);
 }
