@@ -35,7 +35,9 @@ val shade = configurations.create("shade")
 
 // Mods needed only in dev runs (server, gameTestServer): on the runtime classpath, never in the published jar.
 // Integration scripts under mod/integrations/ add to it. (Same setup as the NeoForge MDK.)
-val localRuntime = configurations.create("localRuntime")
+// localRuntime is non-transitive: dev runs get exactly the mods listed in mod/integrations/*.gradle.kts, not what
+// their POMs drag in (MineColonies' POM names JEI builds that are on no repository we use).
+val localRuntime = configurations.create("localRuntime") { isTransitive = false }
 configurations.named("runtimeClasspath") { extendsFrom(localRuntime) }
 
 dependencies {
