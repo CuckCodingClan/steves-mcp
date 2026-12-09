@@ -85,16 +85,7 @@ final class Ae2NetworkReader implements Ae2Reader {
         if (host == null) {
             throw new ToolNotAvailableException("no AE2 network block at " + pos.x() + " " + pos.y() + " " + pos.z());
         }
-        IGridNode node = null;
-        for (Direction side : Direction.values()) {
-            node = host.getGridNode(side);
-            if (node != null) {
-                break;
-            }
-        }
-        if (node == null) {
-            node = host.getGridNode(null);
-        }
+        IGridNode node = Ae2Grids.node(host);
         if (node == null) {
             throw new ToolNotAvailableException("the AE2 block has no grid node (not initialised yet)");
         }
@@ -258,25 +249,21 @@ final class Ae2NetworkReader implements Ae2Reader {
     // ---- stored keys ----
 
     @Override
-    public List<StoredKey> storedKeys(BlockPosition pos) {
+    public Iterable<StoredKey> storedKeys(BlockPosition pos) {
         IGrid grid = readyGrid(pos);
         ICraftingService crafting = grid.getCraftingService();
         KeyCounter counter = grid.getStorageService().getCachedInventory();
-        List<StoredKey> keys = new ArrayList<>(counter.size());
-        for (Object2LongMap.Entry<AEKey> entry : counter) {
+        return () -> java.util.stream.StreamSupport.stream(counter.spliterator(), false).map(entry -> {
             try {
                 AEKey key = entry.getKey();
                 long amount = entry.getLongValue();
-                if (amount <= 0) {
-                    continue;
-                }
-                keys.add(new StoredKey(kind(key), typeId(key), keyId(key), amount,
-                        key.hasComponents(), () -> name(key), () -> crafting.isCraftable(key)));
+                return amount <= 0 ? null : new StoredKey(kind(key), typeId(key), keyId(key), amount,
+                        key.hasComponents(), () -> name(key), () -> crafting.isCraftable(key), key.hashCode());
             } catch (RuntimeException | LinkageError e) {
                 Skipped.one(e);
+                return null;
             }
-        }
-        return keys;
+        }).iterator();
     }
 
     @Override

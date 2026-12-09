@@ -156,25 +156,20 @@ public final class Ae2Tools implements ToolGroup {
             throw new ToolArgException("sort must be count or name");
         }
         boolean onlyCraftable = args.optionalBoolean("craftable", false);
-        Paging paging = args.paging();
-
-        List<Ae2Reader.StoredKey> keys = new ArrayList<>();
+        var byId = Comparator.comparing(Ae2Reader.StoredKey::id).thenComparing(Ae2Reader.StoredKey::keyType);
+        var byCount = Comparator.comparingLong(Ae2Reader.StoredKey::amount).reversed();
+        var selection = new StoragePage<>(StoragePage.paging(args),
+                (sort.equals("name") ? byId.thenComparing(byCount) : byCount.thenComparing(byId))
+                        .thenComparingInt(Ae2Reader.StoredKey::variant));
         for (Ae2Reader.StoredKey key : reader.storedKeys(pos)) {
-            if ((kind.isEmpty() || kind.equals(key.kind()))
-                    && (search.isEmpty() || key.id().toLowerCase(Locale.ROOT).contains(search))) {
-                keys.add(key);
+            if (!selection.visit()) break;
+            if (key != null && (kind.isEmpty() || kind.equals(key.kind()))
+                    && (search.isEmpty() || key.id().toLowerCase(Locale.ROOT).contains(search))
+                    && (!onlyCraftable || craftable(key))) {
+                selection.add(key);
             }
         }
-        // craftable=true needs the per-key lookup for every candidate; only then is it paid for all of them.
-        if (onlyCraftable) {
-            keys.removeIf(k -> !craftable(k));
-        }
-        Comparator<Ae2Reader.StoredKey> byId = Comparator.comparing(Ae2Reader.StoredKey::id);
-        keys.sort(sort.equals("name")
-                ? byId.thenComparing(Comparator.comparingLong(Ae2Reader.StoredKey::amount).reversed())
-                : Comparator.comparingLong(Ae2Reader.StoredKey::amount).reversed().thenComparing(byId));
-
-        Page<Ae2Reader.StoredKey> page = Page.of(keys, paging.offset(), paging.limit());
+        Page<Ae2Reader.StoredKey> page = selection.page();
         List<Map<String, Object>> items = new ArrayList<>();
         boolean untrusted = false;
         for (Ae2Reader.StoredKey key : page.items()) {
@@ -227,16 +222,14 @@ public final class Ae2Tools implements ToolGroup {
         String search = args.optionalString("search", "", 64).strip().toLowerCase(Locale.ROOT);
         String kind = args.optionalString("kind", "", 16);
         checkKind(kind);
-        Paging paging = args.paging();
-        List<Ae2Reader.CraftableKey> keys = new ArrayList<>();
+        var selection = new StoragePage<>(StoragePage.paging(args), Comparator.comparing(Ae2Reader.CraftableKey::id)
+                .thenComparing(Ae2Reader.CraftableKey::keyType).thenComparingInt(Ae2Reader.CraftableKey::variant));
         for (Ae2Reader.CraftableKey key : reader.craftables(pos)) {
-            if ((kind.isEmpty() || kind.equals(key.kind()))
-                    && (search.isEmpty() || key.id().toLowerCase(Locale.ROOT).contains(search))) {
-                keys.add(key);
-            }
+            if (!selection.visit()) break;
+            if (key != null && (kind.isEmpty() || kind.equals(key.kind()))
+                    && (search.isEmpty() || key.id().toLowerCase(Locale.ROOT).contains(search))) selection.add(key);
         }
-        keys.sort(Comparator.comparing(Ae2Reader.CraftableKey::id));
-        Page<Ae2Reader.CraftableKey> page = Page.of(keys, paging.offset(), paging.limit());
+        Page<Ae2Reader.CraftableKey> page = selection.page();
         List<Map<String, Object>> items = new ArrayList<>();
         for (Ae2Reader.CraftableKey key : page.items()) {
             Map<String, Object> item = new LinkedHashMap<>();
