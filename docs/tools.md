@@ -57,10 +57,24 @@ terminal, interface).
 | `ae2_list_craftables` | position, optional `search`, `offset`, `limit` | everything the network can craft |
 | `ae2_crafting_jobs` | position | running jobs: output, amount, progress, CPU, elapsed time; CPUs and their state |
 
-## Refined Storage 2 (`refinedstorage`)
+## Refined Storage 2 (`refinedstorage`, 2.0.9)
 
-Same shape as AE2: `rs_network_info`, `rs_list_items`, `rs_get_item`, `rs_list_craftables`,
-`rs_crafting_jobs`, addressed by the position of any network block.
+A network is addressed by the position of any block that belongs to it (controller, disk drive, cable, grid,
+autocrafter...). The network is looked up again on every call. A block that is not an RS block, or whose
+network is not initialised yet (right after placing it), gives an error result.
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `rs_network_info` | position | `online`, `energy` (`infinite` for a creative controller, else `stored`, `capacity`; `usage_per_tick`), `controllers`, `storage_nodes`, `resource_types_stored`, `item_storage` and `fluid_storage` (`used`, `total`, `unlimited`), `patterns`, `craftable_resources`, `running_tasks` |
+| `rs_list_items` | position, optional `search` (id), `kind` (`item`, `fluid`, `other`), `sort` (`count` desc, default, or `name`), `offset`, `limit` | page of `{kind, id, amount, craftable, has_components, name?}`; items with different data are separate rows; `name` (cleaned, answer `untrusted`) only for custom names; fluid amounts in RS units (1000 per bucket) |
+| `rs_get_item` | position, `item` (id) | `id`, `kind`, `amount` summed over variants, `variants`, `craftable`, `patterns` |
+| `rs_list_craftables` | position, optional `search`, `offset`, `limit` | page of `{kind, id, patterns}`: everything some autocrafter pattern outputs |
+| `rs_crafting_jobs` | position | `jobs` (max 100): `id`, `kind`, `output`, `amount`, `state`, `progress` (0 to 1), `start_time_millis`, `rejected_items`, `missing_items`, `locked_items`; plus `total`, `has_more` |
+
+Not available in Refined Storage 2.0.9, so not answered: crafting CPUs (RS2 has none), ETA, elapsed time,
+who started a task, the list of missing or used items of a task, history of finished tasks, channels.
+`missing_items` counts the task items RS flags as not found; it is not an item list. Storage `used`/`total`
+count only active drives and storage blocks; an external storage block is not counted separately.
 
 ## MineColonies (`minecolonies`)
 
