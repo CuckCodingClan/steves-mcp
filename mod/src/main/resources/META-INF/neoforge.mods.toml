@@ -33,3 +33,10 @@ side = "BOTH"
 # versionRange = "[19.2,)"
 # ordering = "AFTER"
 # side = "BOTH"
+
+[[dependencies.stevesmcp]]
+modId = "minecolonies"
+type = "optional"
+versionRange = "[1.1,)"
+ordering = "NONE"
+side = "BOTH"
