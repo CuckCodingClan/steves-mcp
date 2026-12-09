@@ -33,6 +33,11 @@ neoForge {
 // another mod or with libraries the game ships.
 val shade = configurations.create("shade")
 
+// Mods needed only in dev runs (server, gameTestServer): on the runtime classpath, never in the published jar.
+// Integration scripts under mod/integrations/ add to it. (Same setup as the NeoForge MDK.)
+val localRuntime = configurations.create("localRuntime")
+configurations.named("runtimeClasspath") { extendsFrom(localRuntime) }
+
 dependencies {
     // core and everything it brings (MCP SDK, Jackson, Jetty, ...). The game provides SLF4J.
     shade(project(":core")) {
