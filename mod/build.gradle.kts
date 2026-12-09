@@ -31,7 +31,10 @@ neoForge {
 
 // Everything in `shade` is packed into the mod jar and relocated, so it cannot clash with
 // another mod or with libraries the game ships.
-val shade = configurations.create("shade")
+val shade = configurations.create("shade") {
+    listOf("org.junit", "org.junit.jupiter", "org.junit.platform", "org.junit.vintage",
+        "org.opentest4j", "org.apiguardian", "org.jspecify").forEach { exclude(group = it) }
+}
 
 // Mods needed only in dev runs (server, gameTestServer): on the runtime classpath, never in the published jar.
 // Integration scripts under mod/integrations/ add to it. (Same setup as the NeoForge MDK.)

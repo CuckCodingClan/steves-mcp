@@ -61,7 +61,8 @@ public final class Schemas {
         return props(
                 "offset", integer(0, Integer.MAX_VALUE, "Items to skip. Default 0."),
                 "limit", integer(1, Paging.MAX_LIMIT,
-                        "Maximum items. Default " + Paging.DEFAULT_LIMIT + ", max " + Paging.MAX_LIMIT + "."));
+                        "Maximum rows. Default " + Paging.DEFAULT_LIMIT + ", max " + Paging.MAX_LIMIT
+                                + ". Use offset to page when has_more is true."));
     }
 
     /** Builds an insertion-ordered map from alternating keys and values. */

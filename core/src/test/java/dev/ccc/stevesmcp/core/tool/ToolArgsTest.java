@@ -113,7 +113,7 @@ class ToolArgsTest {
 
     @Test
     void pagingDefaultsAndBounds() {
-        assertEquals(new Paging(0, 50), pos(Map.of("x", 0, "y", 0, "z", 0)).paging());
+        assertEquals(new Paging(0, 25), pos(Map.of("x", 0, "y", 0, "z", 0)).paging());
         assertEquals(new Paging(10, 200), pos(Map.of("x", 0, "y", 0, "z", 0, "offset", 10, "limit", 200)).paging());
         assertThrows(ToolArgException.class, () -> pos(Map.of("x", 0, "y", 0, "z", 0, "limit", 201)).paging());
         assertThrows(ToolArgException.class, () -> pos(Map.of("x", 0, "y", 0, "z", 0, "limit", 0)).paging());
