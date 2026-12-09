@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -31,37 +32,54 @@ final class RecipeMapper {
         RegistryAccess access = server.registryAccess();
         List<WorldReader.RecipeInfo> out = new ArrayList<>();
         for (RecipeHolder<?> holder : server.getRecipeManager().getRecipes()) {
-            Recipe<?> recipe = holder.value();
-            String recipeType = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType()).toString();
-            if (type != null && !type.equals(recipeType)) {
-                continue;
-            }
-            ItemStack result;
+            // One odd modded recipe must never fail the whole tool: skip it. (On ATM10 some recipe types are not in
+            // the recipe type registry, so their key is null.)
             try {
-                result = recipe.getResultItem(access);
-            } catch (RuntimeException e) {
-                continue; // a modded recipe that cannot say what it makes
-            }
-            if (result.isEmpty() || !BuiltInRegistries.ITEM.getKey(result.getItem()).toString().equals(item)) {
-                continue;
-            }
-            List<WorldReader.IngredientInfo> ingredients = new ArrayList<>();
-            for (Ingredient ingredient : recipe.getIngredients()) {
-                if (!ingredient.isEmpty()) {
-                    ingredients.add(ingredient(ingredient));
+                WorldReader.RecipeInfo info = map(holder, access, item, type);
+                if (info != null) {
+                    out.add(info);
                 }
+            } catch (RuntimeException | LinkageError e) {
+                // skipped
             }
-            out.add(new WorldReader.RecipeInfo(holder.id().toString(), recipeType, ingredients, item,
-                    result.getCount()));
         }
         out.sort(Comparator.comparing(WorldReader.RecipeInfo::id));
         return out;
     }
 
+    private static WorldReader.RecipeInfo map(RecipeHolder<?> holder, RegistryAccess access, String item,
+                                              String type) {
+        Recipe<?> recipe = holder.value();
+        ItemStack result = recipe.getResultItem(access);
+        if (result == null || result.isEmpty() || !item.equals(itemId(result))) {
+            return null;
+        }
+        ResourceLocation typeKey = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
+        String recipeType = typeKey == null ? "unknown" : typeKey.toString();
+        if (type != null && !type.equals(recipeType)) {
+            return null;
+        }
+        List<WorldReader.IngredientInfo> ingredients = new ArrayList<>();
+        for (Ingredient ingredient : recipe.getIngredients()) {
+            if (ingredient != null && !ingredient.isEmpty()) {
+                ingredients.add(ingredient(ingredient));
+            }
+        }
+        return new WorldReader.RecipeInfo(holder.id().toString(), recipeType, ingredients, item, result.getCount());
+    }
+
+    private static String itemId(ItemStack stack) {
+        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return key == null ? null : key.toString();
+    }
+
     private static WorldReader.IngredientInfo ingredient(Ingredient ingredient) {
         Set<String> all = new LinkedHashSet<>();
         for (ItemStack stack : ingredient.getItems()) {
-            all.add(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            String id = itemId(stack);
+            if (id != null) {
+                all.add(id);
+            }
         }
         List<String> shown = all.stream().limit(MAX_ALTERNATIVES).toList();
         return new WorldReader.IngredientInfo(shown, tags(ingredient), all.size());

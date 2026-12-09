@@ -42,8 +42,8 @@ public final class McpService implements AutoCloseable {
             core.close();
             throw e;
         }
-        LOG.log(System.Logger.Level.INFO, "Steve's MCP listening on {0}:{1}{2}, {3} tools, read-only",
-                config.bind(), core.port(), config.path(), core.catalog().tools().size());
+        LOG.log(System.Logger.Level.INFO, () -> "Steve's MCP listening on " + config.bind() + ":" + core.port()
+                + config.path() + ", " + core.catalog().tools().size() + " tools, read-only");
         return new McpService(core, config);
     }
 
