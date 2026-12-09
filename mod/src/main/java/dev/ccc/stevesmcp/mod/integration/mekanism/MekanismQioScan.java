@@ -56,18 +56,17 @@ final class MekanismQioScan {
 
     static MekanismData.QioItems items(BlockEntity be) {
         QIOFrequency f = frequency(be);
-        List<MekanismData.QioStack> stacks = new ArrayList<>();
         // The map is live and only mutated on the server thread, which is where we are.
-        for (Map.Entry<HashedItem, QIOFrequency.QIOItemTypeData> e : f.getItemDataMap().entrySet()) {
+        Iterable<MekanismData.QioStack> stacks = () -> f.getItemDataMap().entrySet().stream().map(e -> {
             try {
                 ItemStack template = e.getKey().getInternalStack();
-                String name = MekanismBlockScan.customName(template);
-                stacks.add(new MekanismData.QioStack(Ids.id(BuiltInRegistries.ITEM, template.getItem()),
-                        e.getValue().getCount(), name));
+                return new MekanismData.QioStack(Ids.id(BuiltInRegistries.ITEM, template.getItem()),
+                        e.getValue().getCount(), MekanismBlockScan.customName(template), e.getKey().hashCode());
             } catch (RuntimeException | LinkageError err) {
                 Skipped.one(err);
+                return null;
             }
-        }
+        }).iterator();
         return new MekanismData.QioItems(true, f.getName(), stacks);
     }
 }

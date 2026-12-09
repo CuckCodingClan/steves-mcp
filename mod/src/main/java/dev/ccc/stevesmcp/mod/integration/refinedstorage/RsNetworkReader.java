@@ -71,9 +71,14 @@ public final class RsNetworkReader implements RsReader {
     /** Null when there is no RS block at the position or its node has no network yet. Caller checked loading. */
     public @Nullable Network network(BlockPosition pos) {
         ServerLevel level = level(pos);
+        BlockPos at = new BlockPos(pos.x(), pos.y(), pos.z());
+        var chunk = level.getChunkSource().getChunkNow(at.getX() >> 4, at.getZ() >> 4);
+        if (chunk == null) return null;
+        var be = chunk.getBlockEntity(at, net.minecraft.world.level.chunk.LevelChunk.EntityCreationType.CHECK);
+        if (be == null) return null;
         NetworkNodeContainerProvider provider = level.getCapability(
                 RefinedStorageNeoForgeApi.INSTANCE.getNetworkNodeContainerProviderCapability(),
-                new BlockPos(pos.x(), pos.y(), pos.z()), null);
+                at, be.getBlockState(), be, null);
         if (provider == null) {
             return null;
         }
@@ -116,7 +121,7 @@ public final class RsNetworkReader implements RsReader {
         StorageNetworkComponent storage = network.getComponent(StorageNetworkComponent.class);
         AutocraftingNetworkComponent crafting = network.getComponent(AutocraftingNetworkComponent.class);
         return Optional.of(new NetworkInfo(infinite || stored > 0, infinite, stored, capacity, usage, controllers,
-                storageNodes, storage.getAll().size(),
+                storageNodes, RsResourceView.size(storage),
                 usage(containers, RefinedStorageApi.INSTANCE.getItemStorageType()),
                 usage(containers, RefinedStorageApi.INSTANCE.getFluidStorageType()),
                 crafting.getPatterns().size(), crafting.getOutputs().size(), crafting.getStatuses().size()));
@@ -134,7 +139,7 @@ public final class RsNetworkReader implements RsReader {
                 if (!(source instanceof StateTrackedStorage st)) {
                     continue;
                 }
-                if (st.getDelegate() instanceof SerializableStorage ser && ser.getType() != type) {
+                if (!(st.getDelegate() instanceof SerializableStorage ser) || ser.getType() != type) {
                     continue;
                 }
                 used += st.getStored();
@@ -150,22 +155,19 @@ public final class RsNetworkReader implements RsReader {
     }
 
     @Override
-    public Optional<List<Stored>> stored(BlockPosition pos) {
+    public Optional<Iterable<Stored>> stored(BlockPosition pos) {
         Network network = network(pos);
-        if (network == null) {
-            return Optional.empty();
-        }
-        AutocraftingNetworkComponent crafting = network.getComponent(AutocraftingNetworkComponent.class);
-        Set<com.refinedmods.refinedstorage.api.resource.ResourceKey> outputs = crafting.getOutputs();
-        List<Stored> out = new ArrayList<>();
-        for (ResourceAmount ra : network.getComponent(StorageNetworkComponent.class).getAll()) {
+        if (network == null) return Optional.empty();
+        var outputs = network.getComponent(AutocraftingNetworkComponent.class).getOutputs();
+        var storage = network.getComponent(StorageNetworkComponent.class);
+        return Optional.of(() -> RsResourceView.entries(storage).map(ra -> {
             try {
-                out.add(stored(ra, outputs));
+                return stored(ra, outputs);
             } catch (RuntimeException | LinkageError e) {
                 Skipped.one(e);
+                return null;
             }
-        }
-        return Optional.of(out);
+        }).iterator());
     }
 
     private static Stored stored(ResourceAmount ra,
@@ -184,25 +186,22 @@ public final class RsNetworkReader implements RsReader {
         } else if (key instanceof FluidResource fluid) {
             hasComponents = !fluid.components().isEmpty();
         }
-        return new Stored(kind(key), id(key), ra.amount(), outputs.contains(key), name, hasComponents);
+        return new Stored(kind(key), id(key), ra.amount(), outputs.contains(key), name, hasComponents, key.hashCode());
     }
 
     @Override
-    public Optional<List<Craftable>> craftables(BlockPosition pos) {
+    public Optional<Iterable<Craftable>> craftables(BlockPosition pos) {
         Network network = network(pos);
-        if (network == null) {
-            return Optional.empty();
-        }
-        AutocraftingNetworkComponent crafting = network.getComponent(AutocraftingNetworkComponent.class);
-        List<Craftable> out = new ArrayList<>();
-        for (com.refinedmods.refinedstorage.api.resource.ResourceKey key : crafting.getOutputs()) {
+        if (network == null) return Optional.empty();
+        var crafting = network.getComponent(AutocraftingNetworkComponent.class);
+        return Optional.of(() -> crafting.getOutputs().stream().map(key -> {
             try {
-                out.add(new Craftable(kind(key), id(key), crafting.getPatternsByOutput(key).size()));
+                return new Craftable(kind(key), id(key), () -> crafting.getPatternsByOutput(key).size(), key.hashCode());
             } catch (RuntimeException | LinkageError e) {
                 Skipped.one(e);
+                return null;
             }
-        }
-        return Optional.of(out);
+        }).iterator());
     }
 
     @Override
@@ -247,7 +246,11 @@ public final class RsNetworkReader implements RsReader {
         if (key instanceof FluidResource) {
             return KIND_FLUID;
         }
-        return KIND_OTHER;
+        return chemical(key) ? KIND_CHEMICAL : KIND_OTHER;
+    }
+
+    private static boolean chemical(Object key) {
+        return key.getClass().getName().equals("com.refinedmods.refinedstorage.mekanism.ChemicalResource");
     }
 
     private static String id(com.refinedmods.refinedstorage.api.resource.ResourceKey key) {
@@ -257,6 +260,17 @@ public final class RsNetworkReader implements RsReader {
         if (key instanceof FluidResource fluid) {
             return Ids.id(BuiltInRegistries.FLUID, fluid.fluid());
         }
-        return key.toString();
+        if (chemical(key)) {
+            try {
+                Object value = key.getClass().getMethod("chemical").invoke(key);
+                // Optional add-on: don't link its classes when only RS is present.
+                if (value instanceof mekanism.api.chemical.Chemical chem) {
+                    return Ids.id(mekanism.api.MekanismAPI.CHEMICAL_REGISTRY, chem);
+                }
+            } catch (ReflectiveOperationException | LinkageError e) {
+                Skipped.one(e);
+            }
+        }
+        return Ids.UNREGISTERED + key.getClass().getName();
     }
 }

@@ -93,13 +93,13 @@ public final class RefinedStorageGameTests {
         Map<String, Object> list = call(helper, RsTools.LIST_ITEMS, CONTROLLER, "kind", "item");
         List<Map<String, Object>> items = (List<Map<String, Object>>) list.get("items");
         helper.assertTrue(items.size() == 2, "two item rows: " + list);
-        helper.assertTrue("minecraft:stone".equals(items.get(0).get("id"))
-                && Long.valueOf(64).equals(items.get(0).get("amount")), "stone x64 first: " + list);
-        helper.assertTrue("minecraft:dirt".equals(items.get(1).get("id"))
-                && Long.valueOf(12).equals(items.get(1).get("amount")), "dirt x12 second: " + list);
+        helper.assertTrue("minecraft:stone".equals(items.get(0).get("item"))
+                && Long.valueOf(64).equals(items.get(0).get("count")), "stone x64 first: " + list);
+        helper.assertTrue("minecraft:dirt".equals(items.get(1).get("item"))
+                && Long.valueOf(12).equals(items.get(1).get("count")), "dirt x12 second: " + list);
 
         Map<String, Object> one = call(helper, RsTools.GET_ITEM, DRIVE, "item", "minecraft:stone");
-        helper.assertTrue(Long.valueOf(64).equals(one.get("amount")), "get_item stone: " + one);
+        helper.assertTrue(Long.valueOf(64).equals(one.get("count")), "get_item stone: " + one);
     }
 
     /** All Refined Storage types live here. */

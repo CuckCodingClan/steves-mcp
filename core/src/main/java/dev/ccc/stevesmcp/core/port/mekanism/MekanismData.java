@@ -81,13 +81,13 @@ public final class MekanismData {
     }
 
     /** One stored item type (the same item id can appear several times with different components). */
-    public record QioStack(String item, long count, String customName) {
+    public record QioStack(String item, long count, String customName, int variant) {
+        public QioStack(String item, long count, String customName) {
+            this(item, count, customName, 0);
+        }
     }
 
-    public record QioItems(boolean loaded, String frequency, List<QioStack> stacks) {
-        public QioItems {
-            stacks = List.copyOf(stacks);
-        }
+    public record QioItems(boolean loaded, String frequency, Iterable<QioStack> stacks) {
 
         public static QioItems notLoaded() {
             return new QioItems(false, "", List.of());

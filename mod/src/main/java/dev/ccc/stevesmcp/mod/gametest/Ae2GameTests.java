@@ -50,6 +50,12 @@ public final class Ae2GameTests {
         Ae2Scene.getItem(helper);
     }
 
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void ae2QuartzFiberUsesCableGrid(GameTestHelper helper) {
+        if (ae2Loaded()) Ae2Scene.quartzFiberUsesCableGrid(helper);
+        else helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void ae2NoNetwork(GameTestHelper helper) {
         if (!ae2Loaded()) {

@@ -53,7 +53,9 @@ public final class NeoForgeMekanismReader implements MekanismReader {
         if (!level.isLoaded(bp)) {
             return null;
         }
-        BlockEntity be = level.getBlockEntity(bp);
+        var chunk = level.getChunkSource().getChunkNow(bp.getX() >> 4, bp.getZ() >> 4);
+        BlockEntity be = chunk == null ? null : chunk.getBlockEntity(bp,
+                net.minecraft.world.level.chunk.LevelChunk.EntityCreationType.CHECK);
         if (be == null) {
             throw new ToolNotAvailableException("no block entity at that position, so no QIO block");
         }

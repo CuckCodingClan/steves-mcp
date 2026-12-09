@@ -60,8 +60,8 @@ terminal, interface). A position in an unloaded chunk answers `loaded: false`. A
 or an empty grid, is an error (`ToolNotAvailable`). `ae2_network_info` still answers for an unpowered or booting
 network (`powered`, `booting` say so); the tools that read storage, patterns or CPUs fail with a clear message then.
 
-Amounts are `long`. Items are counted in items, fluids in **mB** (as AE2 stores them), other key types raw
-(`unit` says `items`, `mB` or `raw`). `kind` is `item`, `fluid`, `chemical` (key type id contains `chemical`, for
+Amounts are `long`. Items are counted in items, fluids and chemicals in **mB**; other types use
+AE2 raw units. Non-item rows carry `unit`. `kind` is `item`, `fluid`, `chemical` (key type id contains `chemical`, for
 example Applied Mekanistics) or `other`; `key_type` is the AE2 key type id (`ae2:i`, `ae2:f`, ...). Stacks with
 different components (NBT, custom names) are separate entries (`has_components`); such entries and CPU names are
 player-written and the answer is marked `untrusted`.
@@ -70,9 +70,13 @@ player-written and the answer is marked `untrusted`.
 |---|---|---|
 | `ae2_network_info` | position | `online` (powered and not booting), `powered`, `booting`, `controller_state`, `channel_mode`, `channels_used` (no grid-wide maximum exists in the API), `energy` (stored/max in AE and FE, idle/average usage and injection in AE per tick), `drives`, `cells`, `stored_key_types`, and `item_storage`, `fluid_storage`, `other_storage` each with `cells`, `total_bytes`, `used_bytes` (null when AE2 internals cannot be read), `cells_without_byte_info` (creative and third-party cells) |
 | `ae2_list_items` | position, optional `search` (registry id only, not display names), `kind`, `sort` (`count` default, highest first, or `name` = id order), `craftable` (only craftable), `offset`, `limit` | paged stacks: `kind`, `key_type`, `item`, `count`, `unit`, `name`, `has_components`, `craftable` |
-| `ae2_get_item` | position, `item` (registry id), optional `kind` (default `item`) | `count` summed over all variants, `variants`, `craftable`, `patterns` (number of patterns producing it), `name` |
+| `ae2_get_item` | position, `item` (registry id), optional `kind` (auto-detected when omitted) | `count` summed over all variants of the selected kind, `variants`, `craftable`, `patterns`, `name` |
 | `ae2_list_craftables` | position, optional `search` (registry id), `kind`, `offset`, `limit` | paged keys the network has a pattern for, sorted by id, with `patterns` |
-| `ae2_crafting_jobs` | position | `cpus` (index, name, busy, storage bytes, co-processors, selection mode, has_job) and `jobs` (CPU, output, amount, total items, progress items and percent, elapsed seconds); CPUs without power are not listed by AE2 |
+| `ae2_crafting_jobs` | position | `cpus` (index, name, busy, storage bytes, co-processors, selection mode, has_job) and `jobs` (`item`, `count`, `progress_percent`, `elapsed_seconds`); AE2 does not report real progress item counts and hides unpowered CPUs |
+
+AE2, RS and QIO storage lists default to 25 rows (max 200, max offset 10,000). If the scan
+hits 20,000 entries or its time budget, `truncated_reason` explains why; `total` and the page then
+cover only the portion scanned. AE2 may rebuild its own inventory cache before scanning.
 
 Not done: searching display names, and per-item NBT detail. `used_bytes` reads AE2's internal `BasicCellInventory`.
 
@@ -84,11 +88,11 @@ network is not initialised yet (right after placing it), gives an error result.
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `rs_network_info` | position | `online`, `energy` (`infinite` for a creative controller, else `stored`, `capacity`; `usage_per_tick`), `controllers`, `storage_nodes`, `resource_types_stored`, `item_storage` and `fluid_storage` (`used`, `total`, `unlimited`), `patterns`, `craftable_resources`, `running_tasks` |
-| `rs_list_items` | position, optional `search` (id), `kind` (`item`, `fluid`, `other`), `sort` (`count` desc, default, or `name`), `offset`, `limit` | page of `{kind, id, amount, craftable, has_components, name?}`; items with different data are separate rows; `name` (cleaned, answer `untrusted`) only for custom names; fluid amounts in RS units (1000 per bucket) |
-| `rs_get_item` | position, `item` (id) | `id`, `kind`, `amount` summed over variants, `variants`, `craftable`, `patterns` |
-| `rs_list_craftables` | position, optional `search`, `offset`, `limit` | page of `{kind, id, patterns}`: everything some autocrafter pattern outputs |
-| `rs_crafting_jobs` | position | `jobs` (max 100): `id`, `kind`, `output`, `amount`, `state`, `progress` (0 to 1), `start_time_millis`, `rejected_items`, `missing_items`, `locked_items`; plus `total`, `has_more` |
+| `rs_network_info` | position | `online`, `energy` (`stored_fe`, `capacity_fe`, both null if `infinite`; `usage_fe_per_tick`), `controllers`, `storage_nodes`, `resource_types_stored`, `item_storage` and `fluid_storage` (`used`, `total`, `unlimited`), `patterns`, `craftable_resources`, `running_tasks` |
+| `rs_list_items` | position, optional `search` (id), `kind` (`item`, `fluid`, `chemical`, `other`), `sort` (`count` desc, default, or `name`), `craftable`, `offset`, `limit` | page of `{kind, item, count, unit?, craftable, has_components, name?}`; fluids/chemicals in mB; component variants are separate and custom names are cleaned and marked untrusted |
+| `rs_get_item` | position, `item` (id), optional `kind` | `item`, `kind`, `count` summed over variants of one kind, `unit` for non-items, `variants`, `craftable`, `patterns`; specify kind when ids are shared |
+| `rs_list_craftables` | position, optional `search`, `offset`, `limit` | page of `{kind, item, patterns}`: everything some autocrafter pattern outputs |
+| `rs_crafting_jobs` | position | `jobs` (max 100): task `id`, `kind`, `item`, `count`, `state`, `progress_percent`, `start_time_millis`, `rejected_items`, `missing_items`, `locked_items`; plus `total`, `has_more` |
 
 Not available in Refined Storage 2.0.9, so not answered: crafting CPUs (RS2 has none), ETA, elapsed time,
 who started a task, the list of missing or used items of a task, history of finished tasks, channels.
@@ -148,7 +152,7 @@ Needs Mekanism 10.7.19+. QIO tools need a QIO block with a frequency set; otherw
 |---|---|---|
 | `mek_read_block` | position | `block`, `active`, `redstone_mode` (when the block has one), `energy` (per container: `stored_joules`, `capacity_joules`, and `stored_fe`, `capacity_fe` through Mekanism's configured conversion), `chemical_tanks` (`chemical`, `amount_mb`, `capacity_mb`), `fluid_tanks`, `items` with slot, item, real `count` (bins above 64) and `slot_limit` (up to 100 non-empty slots, `item_slots` is the total), `bin` (locked, locked item, capacity), `progress` (operating and required ticks, for progress machines), `multiblock` (see below). A block that is not a Mekanism block gives an error |
 | `mek_qio_info` | position (any QIO block) | frequency name (untrusted), `items_used/total`, `types_used/total`, `drives` (drive item, position of the drive array, slot, items and types used/total; at most 100, `drive_count` is the total) |
-| `mek_qio_items` | position, optional `search` (text in the item id), `offset`, `limit` | `frequency` plus a page of stored item types sorted by count, largest first: `item`, `count`, and `name` (untrusted) for custom-named items |
+| `mek_qio_items` | position, optional `search` (item id text), `sort` (`count` descending or `name` for id order), `offset`, `limit` | `frequency` plus a page of `item`, `count`, `kind: item`, and `name` for custom names (untrusted) |
 
 `multiblock` is present for casings, ports, valves and structural blocks: `type` (`induction_matrix`,
 `dynamic_tank`, `boiler`, `sps`, `thermal_evaporation_plant`, or `multiblock`), `formed`, and when formed

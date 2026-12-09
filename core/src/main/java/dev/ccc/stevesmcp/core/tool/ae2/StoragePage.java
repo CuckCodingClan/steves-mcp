@@ -19,6 +19,7 @@ public final class StoragePage<T> {
     private final Comparator<T> order;
     private final PriorityQueue<T> heap;
     private final int keep;
+    private final long deadline = System.nanoTime() + 40_000_000L;
     private int visited;
     private int matches;
     private String cut;
@@ -30,14 +31,24 @@ public final class StoragePage<T> {
         heap = new PriorityQueue<>(order.reversed());
     }
 
+    public static Map<String, Object> schema() {
+        return dev.ccc.stevesmcp.core.tool.Schemas.props(
+                "offset", dev.ccc.stevesmcp.core.tool.Schemas.integer(0, MAX_OFFSET, "Offset. Default 0."),
+                "limit", dev.ccc.stevesmcp.core.tool.Schemas.integer(1, 200, "Page size. Default 25."));
+    }
+
     public static Paging paging(ToolArgs args) {
         return new Paging(args.optionalInt("offset", 0, 0, MAX_OFFSET),
                 args.optionalInt("limit", 25, 1, 200));
     }
 
     public boolean visit() {
-        if (visited++ < MAX_ENTRIES) return true;
-        cut = "entries";
+        if (visited >= MAX_ENTRIES) cut = "entries";
+        else if (System.nanoTime() - deadline >= 0) cut = "time";
+        else {
+            visited++;
+            return true;
+        }
         return false;
     }
 
@@ -59,11 +70,17 @@ public final class StoragePage<T> {
 
     public Map<String, Object> answer(List<? extends Map<String, Object>> rows, Page<T> page, boolean untrusted) {
         Map<String, Object> answer = new LinkedHashMap<>(Answers.page(List.copyOf(rows), page, untrusted));
-        if (cut != null) {
+        markTruncated(answer);
+        return answer;
+    }
+
+    public boolean truncated() { return cut != null; }
+
+    public void markTruncated(Map<String, Object> answer) {
+        if (truncated()) {
             answer.put("truncated", true);
             answer.put("truncated_reason", cut);
         }
-        return answer;
     }
 
     public static void unit(Map<String, Object> row, String kind) {
