@@ -8,6 +8,7 @@ import com.minecolonies.api.colony.requestsystem.request.RequestState;
 import com.minecolonies.api.colony.requestsystem.requestable.IDeliverable;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
 import com.minecolonies.core.colony.requestsystem.management.IStandardRequestManager;
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.Phase;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.RequestInfo;
 import java.util.ArrayList;
@@ -68,8 +69,9 @@ final class RequestMapper {
             }
             try {
                 out.add(map(colony, rm, r));
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | LinkageError e) {
                 // One odd request must not fail the whole list.
+                Skipped.one(e);
             }
         }
         out.sort((a, b) -> a.id().compareTo(b.id()));

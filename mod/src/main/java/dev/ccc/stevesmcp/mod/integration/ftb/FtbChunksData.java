@@ -1,5 +1,6 @@
 package dev.ccc.stevesmcp.mod.integration.ftb;
 
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.ftb.FtbChunksReader;
 import dev.ccc.stevesmcp.core.port.ftb.TeamRef;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
@@ -80,10 +81,14 @@ final class FtbChunksData implements FtbChunksReader {
         Map<String, List<ClaimedPos>> byDimension = new LinkedHashMap<>();
         ChunkTeamData data = null;
         for (ClaimedChunk claim : claims) {
-            data = claim.getTeamData();
-            ChunkDimPos pos = claim.getPos();
-            byDimension.computeIfAbsent(pos.dimension().location().toString(), k -> new ArrayList<>())
-                    .add(new ClaimedPos(pos.x(), pos.z(), claim.isForceLoaded()));
+            try {
+                data = claim.getTeamData();
+                ChunkDimPos pos = claim.getPos();
+                byDimension.computeIfAbsent(pos.dimension().location().toString(), k -> new ArrayList<>())
+                        .add(new ClaimedPos(pos.x(), pos.z(), claim.isForceLoaded()));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
         List<DimensionClaims> dimensions = new ArrayList<>();
         byDimension.entrySet().stream().sorted(Map.Entry.comparingByKey())

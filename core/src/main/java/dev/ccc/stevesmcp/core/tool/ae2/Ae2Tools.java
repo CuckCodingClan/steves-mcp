@@ -2,6 +2,7 @@ package dev.ccc.stevesmcp.core.tool.ae2;
 
 import dev.ccc.stevesmcp.core.port.Capability;
 import dev.ccc.stevesmcp.core.port.Page;
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.ae2.Ae2Reader;
 import dev.ccc.stevesmcp.core.text.UntrustedText;
 import dev.ccc.stevesmcp.core.tool.Answers;
@@ -166,7 +167,7 @@ public final class Ae2Tools implements ToolGroup {
         }
         // craftable=true needs the per-key lookup for every candidate; only then is it paid for all of them.
         if (onlyCraftable) {
-            keys.removeIf(k -> !k.craftable().getAsBoolean());
+            keys.removeIf(k -> !craftable(k));
         }
         Comparator<Ae2Reader.StoredKey> byId = Comparator.comparing(Ae2Reader.StoredKey::id);
         keys.sort(sort.equals("name")
@@ -183,9 +184,15 @@ public final class Ae2Tools implements ToolGroup {
             item.put("item", key.id());
             item.put("count", key.amount());
             item.put("unit", unit(key.kind()));
-            item.put("name", UntrustedText.clean(key.displayName().get(), MAX_NAME));
-            item.put("has_components", key.hasComponents());
-            item.put("craftable", key.craftable().getAsBoolean());
+            try {
+                // The name and craftable lookups run mod code: a key that fails them is skipped, not the list.
+                item.put("name", UntrustedText.clean(key.displayName().get(), MAX_NAME));
+                item.put("has_components", key.hasComponents());
+                item.put("craftable", key.craftable().getAsBoolean());
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+                continue;
+            }
             items.add(item);
             // A renamed item carries a player-written display name.
             untrusted |= key.hasComponents();
@@ -236,8 +243,13 @@ public final class Ae2Tools implements ToolGroup {
             item.put("kind", key.kind());
             item.put("key_type", key.keyType());
             item.put("item", key.id());
-            item.put("name", UntrustedText.clean(key.displayName().get(), MAX_NAME));
-            item.put("patterns", key.patternCount().getAsInt());
+            try {
+                item.put("name", UntrustedText.clean(key.displayName().get(), MAX_NAME));
+                item.put("patterns", key.patternCount().getAsInt());
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+                continue;
+            }
             items.add(item);
         }
         // Craftable keys are default (unrenamed) keys, so their names come from the game, not from players.
@@ -269,7 +281,11 @@ public final class Ae2Tools implements ToolGroup {
             c.put("has_job", cpu.job() != null);
             cpus.add(c);
             if (cpu.job() != null) {
-                jobs.add(job(cpu.job(), index, name));
+                try {
+                    jobs.add(job(cpu.job(), index, name));
+                } catch (RuntimeException | LinkageError e) {
+                    Skipped.one(e);
+                }
             }
         }
         Map<String, Object> out = new LinkedHashMap<>();
@@ -300,6 +316,16 @@ public final class Ae2Tools implements ToolGroup {
     }
 
     // ---- helpers ----
+
+    /** Whether the key is craftable; a key whose lookup fails counts as skipped and not craftable. */
+    private static boolean craftable(Ae2Reader.StoredKey key) {
+        try {
+            return key.craftable().getAsBoolean();
+        } catch (RuntimeException | LinkageError e) {
+            Skipped.one(e);
+            return false;
+        }
+    }
 
     private static void checkKind(String kind) {
         if (!kind.isEmpty() && !KINDS.contains(kind)) {

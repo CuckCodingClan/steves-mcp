@@ -1,5 +1,6 @@
 package dev.ccc.stevesmcp.mod.integration.ftb;
 
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.ftb.FtbTeamsReader;
 import dev.ccc.stevesmcp.core.port.ftb.TeamRef;
 import dev.ftb.mods.ftbteams.api.Team;
@@ -24,7 +25,11 @@ final class FtbTeamsData implements FtbTeamsReader {
         TeamManager tm = FtbTeamLookup.manager();
         List<TeamSummary> out = new ArrayList<>();
         for (Team team : tm.getTeams()) {
-            out.add(summary(tm, team));
+            try {
+                out.add(summary(tm, team));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
         out.sort(Comparator.comparing((TeamSummary s) -> s.team().type())
                 .thenComparing(s -> s.team().name().toLowerCase(java.util.Locale.ROOT))
@@ -65,8 +70,12 @@ final class FtbTeamsData implements FtbTeamsReader {
         }
         List<TeamMember> members = new ArrayList<>();
         for (Map.Entry<UUID, TeamRank> e : team.getPlayersByRank(TeamRank.MEMBER).entrySet()) {
-            members.add(new TeamMember(e.getKey().toString(), FtbTeamLookup.playerName(tm, e.getKey()),
-                    e.getValue().getSerializedName(), online.contains(e.getKey())));
+            try {
+                members.add(new TeamMember(e.getKey().toString(), FtbTeamLookup.playerName(tm, e.getKey()),
+                        e.getValue().getSerializedName(), online.contains(e.getKey())));
+            } catch (RuntimeException | LinkageError err) {
+                Skipped.one(err);
+            }
         }
         List<TeamRank> order = List.of(TeamRank.OWNER, TeamRank.OFFICER, TeamRank.MEMBER);
         members.sort(Comparator.comparingInt((TeamMember m) -> rankIndex(order, m.rank()))

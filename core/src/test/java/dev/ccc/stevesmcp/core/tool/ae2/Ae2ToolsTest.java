@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.ae2.Ae2Reader;
 import dev.ccc.stevesmcp.core.port.ae2.Ae2Reader.StoredKey;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
@@ -214,6 +215,19 @@ class Ae2ToolsTest {
         assertEquals("mekanism:c", items(a).get(0).get("item"));
         assertEquals(3, items(a).get(0).get("patterns"));
         assertEquals(1, items(call(Ae2Tools.LIST_CRAFTABLES, Map.of("search", "minecraft:a"))).size());
+    }
+
+    @Test
+    void aKeyWhoseNameLookupThrowsIsSkippedNotTheList() {
+        Skipped.take();
+        reader.keys.add(key("item", "minecraft:stone", 10, false, false));
+        reader.keys.add(new StoredKey("item", "ae2:i", "oddmod:broken", 5, false,
+                () -> {
+                    throw new IllegalStateException("not registered");
+                }, () -> false));
+        Map<String, Object> a = call(Ae2Tools.LIST_ITEMS, Map.of());
+        assertEquals(List.of("minecraft:stone"), items(a).stream().map(m -> m.get("item")).toList());
+        assertEquals(1, Skipped.take());
     }
 
     @Test

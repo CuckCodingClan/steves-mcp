@@ -1,5 +1,6 @@
 package dev.ccc.stevesmcp.mod.integration.containers;
 
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.containers.ContainerReader;
 import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
@@ -34,14 +35,18 @@ public final class ItemViews {
         List<ContainerReader.StackView> out = new ArrayList<>();
         int used = 0;
         for (int i = 0; i < n; i++) {
-            ItemStack stack = handler.getStackInSlot(i);
-            if (stack.isEmpty()) {
-                continue;
+            try {
+                ItemStack stack = handler.getStackInSlot(i);
+                if (stack.isEmpty()) {
+                    continue;
+                }
+                used++;
+                int limit = handler.getSlotLimit(i);
+                out.add(new ContainerReader.StackView(i, itemId(stack), stack.getCount(),
+                        limit > 64 ? limit : 0, full ? customName(stack) : null));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
             }
-            used++;
-            int limit = handler.getSlotLimit(i);
-            out.add(new ContainerReader.StackView(i, itemId(stack), stack.getCount(),
-                    limit > 64 ? limit : 0, full ? customName(stack) : null));
         }
         return new Result(out, used, slots > n);
     }

@@ -1,5 +1,6 @@
 package dev.ccc.stevesmcp.mod.integration.mekanism;
 
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.mekanism.MekanismData;
 import dev.ccc.stevesmcp.mod.Ids;
 import java.util.List;
@@ -25,7 +26,11 @@ final class MekanismChemicalScan {
             return;
         }
         for (int i = 0; i < h.getChemicalTanks(); i++) {
-            out.add(tank(h.getChemicalInTank(i), h.getChemicalTankCapacity(i)));
+            try {
+                out.add(tank(h.getChemicalInTank(i), h.getChemicalTankCapacity(i)));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
     }
 

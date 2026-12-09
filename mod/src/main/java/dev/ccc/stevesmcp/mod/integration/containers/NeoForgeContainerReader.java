@@ -1,5 +1,6 @@
 package dev.ccc.stevesmcp.mod.integration.containers;
 
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.containers.ContainerReader;
 import dev.ccc.stevesmcp.core.port.containers.KnownAggregators;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
@@ -90,9 +91,13 @@ public final class NeoForgeContainerReader implements ContainerReader {
         List<TankView> tanks = new ArrayList<>();
         if (fluids != null) {
             for (int t = 0; t < Math.min(fluids.getTanks(), 64); t++) {
-                FluidStack f = fluids.getFluidInTank(t);
-                tanks.add(new TankView(t, f.isEmpty() ? null : Ids.id(BuiltInRegistries.FLUID, f.getFluid()),
-                        f.getAmount(), fluids.getTankCapacity(t)));
+                try {
+                    FluidStack f = fluids.getFluidInTank(t);
+                    tanks.add(new TankView(t, f.isEmpty() ? null : Ids.id(BuiltInRegistries.FLUID, f.getFluid()),
+                            f.getAmount(), fluids.getTankCapacity(t)));
+                } catch (RuntimeException | LinkageError e) {
+                    Skipped.one(e);
+                }
             }
         }
         EnergyView ev = energy == null ? null : new EnergyView(energy.getEnergyStored(), energy.getMaxEnergyStored());
@@ -144,36 +149,40 @@ public final class NeoForgeContainerReader implements ContainerReader {
                     break outer;
                 }
                 scanned++;
-                BlockState state = be.getBlockState();
-                if (state.getBlock() instanceof ChestBlock && state.hasProperty(ChestBlock.TYPE)
-                        && state.getValue(ChestBlock.TYPE) == ChestType.LEFT) {
-                    continue; // double chest: the RIGHT half reports the combined inventory once
-                }
-                String blockId = Ids.id(BuiltInRegistries.BLOCK, state.getBlock());
-                if (KnownAggregators.isAggregator(blockId)) {
-                    continue;
-                }
-                IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, be, null);
-                if (handler == null || seen.put(handler, Boolean.TRUE) != null) {
-                    continue;
-                }
-                int slots = handler.getSlots();
-                int used = 0;
-                long count = 0;
-                for (int i = 0; i < Math.min(slots, MAX_SLOTS); i++) {
-                    ItemStack s = handler.getStackInSlot(i);
-                    if (s.isEmpty()) {
+                try {
+                    BlockState state = be.getBlockState();
+                    if (state.getBlock() instanceof ChestBlock && state.hasProperty(ChestBlock.TYPE)
+                            && state.getValue(ChestBlock.TYPE) == ChestType.LEFT) {
+                        continue; // double chest: the RIGHT half reports the combined inventory once
+                    }
+                    String blockId = Ids.id(BuiltInRegistries.BLOCK, state.getBlock());
+                    if (KnownAggregators.isAggregator(blockId)) {
                         continue;
                     }
-                    used++;
-                    if (matcher.matches(s)) {
-                        count += s.getCount();
+                    IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, be, null);
+                    if (handler == null || seen.put(handler, Boolean.TRUE) != null) {
+                        continue;
                     }
+                    int slots = handler.getSlots();
+                    int used = 0;
+                    long count = 0;
+                    for (int i = 0; i < Math.min(slots, MAX_SLOTS); i++) {
+                        ItemStack s = handler.getStackInSlot(i);
+                        if (s.isEmpty()) {
+                            continue;
+                        }
+                        used++;
+                        if (matcher.matches(s)) {
+                            count += s.getCount();
+                        }
+                    }
+                    if (query.isFilter() && count == 0) {
+                        continue;
+                    }
+                    hits.add(new Hit(pos.getX(), pos.getY(), pos.getZ(), blockId, used, slots, count, Math.sqrt(d2)));
+                } catch (RuntimeException | LinkageError e) {
+                    Skipped.one(e);
                 }
-                if (query.isFilter() && count == 0) {
-                    continue;
-                }
-                hits.add(new Hit(pos.getX(), pos.getY(), pos.getZ(), blockId, used, slots, count, Math.sqrt(d2)));
             }
         }
         hits.sort(Comparator.comparingDouble(Hit::distance));

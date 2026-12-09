@@ -1,6 +1,7 @@
 package dev.ccc.stevesmcp.mod.integration.world;
 
 import dev.ccc.stevesmcp.core.port.Page;
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.world.WorldReader;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import dev.ccc.stevesmcp.core.tool.ToolArgException;
@@ -66,7 +67,11 @@ public final class NeoForgeWorldReader implements WorldReader {
     public List<PlayerSummary> listPlayers() {
         List<PlayerSummary> out = new ArrayList<>();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            out.add(summary(p));
+            try {
+                out.add(summary(p));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
         return out;
     }
@@ -76,7 +81,11 @@ public final class NeoForgeWorldReader implements WorldReader {
         ServerPlayer p = player(name);
         List<Effect> effects = new ArrayList<>();
         for (MobEffectInstance e : p.getActiveEffects()) {
-            effects.add(new Effect(StackMapper.id(e.getEffect()), e.getAmplifier(), e.getDuration()));
+            try {
+                effects.add(new Effect(StackMapper.id(e.getEffect()), e.getAmplifier(), e.getDuration()));
+            } catch (RuntimeException | LinkageError err) {
+                Skipped.one(err);
+            }
         }
         BlockPos respawn = p.getRespawnPosition();
         Spawn spawn = respawn == null ? null
@@ -95,7 +104,11 @@ public final class NeoForgeWorldReader implements WorldReader {
         for (int i = 0; i < order.length; i++) {
             ItemStack s = p.getItemBySlot(order[i]);
             if (!s.isEmpty()) {
-                armor.add(new Slot(i, order[i].getName(), StackMapper.map(s, detail)));
+                try {
+                    armor.add(new Slot(i, order[i].getName(), StackMapper.map(s, detail)));
+                } catch (RuntimeException | LinkageError e) {
+                    Skipped.one(e);
+                }
             }
         }
         List<Slot> offhand = slots(inv.offhand, null, detail);
@@ -108,7 +121,11 @@ public final class NeoForgeWorldReader implements WorldReader {
         List<Slot> out = new ArrayList<>();
         for (int i = 0; i < stacks.size(); i++) {
             if (!stacks.get(i).isEmpty()) {
-                out.add(new Slot(i, label, StackMapper.map(stacks.get(i), detail)));
+                try {
+                    out.add(new Slot(i, label, StackMapper.map(stacks.get(i), detail)));
+                } catch (RuntimeException | LinkageError e) {
+                    Skipped.one(e);
+                }
             }
         }
         return out;
@@ -118,7 +135,11 @@ public final class NeoForgeWorldReader implements WorldReader {
         List<Slot> out = new ArrayList<>();
         for (int i = 0; i < c.getContainerSize(); i++) {
             if (!c.getItem(i).isEmpty()) {
-                out.add(new Slot(i, null, StackMapper.map(c.getItem(i), detail)));
+                try {
+                    out.add(new Slot(i, null, StackMapper.map(c.getItem(i), detail)));
+                } catch (RuntimeException | LinkageError e) {
+                    Skipped.one(e);
+                }
             }
         }
         return out;

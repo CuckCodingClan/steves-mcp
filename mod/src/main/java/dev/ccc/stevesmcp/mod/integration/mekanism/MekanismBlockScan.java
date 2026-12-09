@@ -1,5 +1,6 @@
 package dev.ccc.stevesmcp.mod.integration.mekanism;
 
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.mekanism.MekanismData;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
 import dev.ccc.stevesmcp.mod.Ids;
@@ -62,10 +63,14 @@ final class MekanismBlockScan {
             if (handler != null) {
                 itemSlots = handler.getSlots();
                 for (int i = 0; i < itemSlots && items.size() < MAX_SLOTS_LISTED; i++) {
-                    ItemStack stack = handler.getStackInSlot(i);
-                    if (!stack.isEmpty()) {
-                        items.add(new MekanismData.ItemSlot(i, Ids.id(BuiltInRegistries.ITEM, stack.getItem()),
-                                stack.getCount(), handler.getSlotLimit(i), customName(stack)));
+                    try {
+                        ItemStack stack = handler.getStackInSlot(i);
+                        if (!stack.isEmpty()) {
+                            items.add(new MekanismData.ItemSlot(i, Ids.id(BuiltInRegistries.ITEM, stack.getItem()),
+                                    stack.getCount(), handler.getSlotLimit(i), customName(stack)));
+                        }
+                    } catch (RuntimeException | LinkageError e) {
+                        Skipped.one(e);
                     }
                 }
             }
@@ -115,7 +120,11 @@ final class MekanismBlockScan {
             return;
         }
         for (int i = 0; i < h.getTanks(); i++) {
-            out.add(fluid(h.getFluidInTank(i), h.getTankCapacity(i)));
+            try {
+                out.add(fluid(h.getFluidInTank(i), h.getTankCapacity(i)));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
     }
 

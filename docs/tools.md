@@ -12,6 +12,10 @@ Common result conventions:
   stored energy) when `detail: true` is passed.
 - A block that is in an unloaded chunk answers `{ "loaded": false }`.
 - Any answer that contains player-written text has `"untrusted": true`.
+- `skipped` (integer, only present when above 0): list elements left out because the game threw
+  while reading them (for example an odd modded item or block entity). One bad element never fails
+  a whole list; totals and paging may still count the skipped ones. Registry ids that a mod never
+  registered appear as `unregistered:<java class name>`.
 
 ## Server and world (always available)
 

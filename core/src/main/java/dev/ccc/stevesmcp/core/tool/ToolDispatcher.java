@@ -3,12 +3,14 @@ package dev.ccc.stevesmcp.core.tool;
 import dev.ccc.stevesmcp.core.GameThread;
 import dev.ccc.stevesmcp.core.audit.AuditEntry;
 import dev.ccc.stevesmcp.core.audit.AuditLog;
+import dev.ccc.stevesmcp.core.port.Skipped;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.spec.McpSchema;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeoutException;
@@ -88,6 +90,13 @@ public final class ToolDispatcher {
     private Map<String, Object> run(ToolDescriptor tool, ToolArgs args) {
         ToolGroup group = catalog.groupFor(tool.name())
                 .orElseThrow(() -> new IllegalStateException("no tool group for " + tool.name()));
-        return group.call(tool.name(), args);
+        Skipped.take(); // start this call at 0
+        Map<String, Object> answer = group.call(tool.name(), args);
+        int skipped = Skipped.take();
+        if (skipped > 0) {
+            answer = new LinkedHashMap<>(answer);
+            answer.put("skipped", skipped);
+        }
+        return answer;
     }
 }

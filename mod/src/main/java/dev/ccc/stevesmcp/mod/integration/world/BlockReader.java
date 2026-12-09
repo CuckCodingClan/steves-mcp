@@ -1,5 +1,6 @@
 package dev.ccc.stevesmcp.mod.integration.world;
 
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.world.WorldReader;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import dev.ccc.stevesmcp.mod.Ids;
@@ -87,9 +88,13 @@ final class BlockReader {
                     }
                     matches++;
                     if (hits.size() < limit) {
-                        hits.add(new WorldReader.BlockHit(x, y, z,
-                                Ids.id(BuiltInRegistries.BLOCK, state.getBlock()),
-                                properties(state, true)));
+                        try {
+                            hits.add(new WorldReader.BlockHit(x, y, z,
+                                    Ids.id(BuiltInRegistries.BLOCK, state.getBlock()),
+                                    properties(state, true)));
+                        } catch (RuntimeException | LinkageError e) {
+                            Skipped.one(e);
+                        }
                     }
                 }
             }
@@ -106,18 +111,22 @@ final class BlockReader {
                 c.x() + radius + 1, c.y() + radius + 1, c.z() + radius + 1);
         List<WorldReader.EntityInfo> all = new ArrayList<>();
         for (Entity e : level.getEntities((Entity) null, box, x -> true)) {
-            double dx = e.getX() - (c.x() + 0.5);
-            double dy = e.getY() - (c.y() + 0.5);
-            double dz = e.getZ() - (c.z() + 0.5);
-            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            String id = Ids.id(BuiltInRegistries.ENTITY_TYPE, e.getType());
-            if (dist > radius || type != null && !type.equals(id)) {
-                continue;
+            try {
+                double dx = e.getX() - (c.x() + 0.5);
+                double dy = e.getY() - (c.y() + 0.5);
+                double dz = e.getZ() - (c.z() + 0.5);
+                double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                String id = Ids.id(BuiltInRegistries.ENTITY_TYPE, e.getType());
+                if (dist > radius || type != null && !type.equals(id)) {
+                    continue;
+                }
+                String name = e.hasCustomName() ? e.getCustomName().getString() : null;
+                Double health = e instanceof LivingEntity living ? (double) living.getHealth() : null;
+                all.add(new WorldReader.EntityInfo(id, e.getUUID().toString(), name, e.getX(), e.getY(), e.getZ(),
+                        dist, health));
+            } catch (RuntimeException | LinkageError err) {
+                Skipped.one(err);
             }
-            String name = e.hasCustomName() ? e.getCustomName().getString() : null;
-            Double health = e instanceof LivingEntity living ? (double) living.getHealth() : null;
-            all.add(new WorldReader.EntityInfo(id, e.getUUID().toString(), name, e.getX(), e.getY(), e.getZ(),
-                    dist, health));
         }
         all.sort(Comparator.comparingDouble(WorldReader.EntityInfo::distance));
         return new WorldReader.EntityScan(all.subList(0, Math.min(limit, all.size())), all.size());

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.world.WorldReader;
 import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
@@ -41,7 +42,7 @@ final class RecipeMapper {
                     out.add(info);
                 }
             } catch (RuntimeException | LinkageError e) {
-                // skipped
+                Skipped.one(e);
             }
         }
         out.sort(Comparator.comparing(WorldReader.RecipeInfo::id));

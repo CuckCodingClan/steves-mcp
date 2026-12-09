@@ -11,6 +11,7 @@ import com.minecolonies.api.research.ILocalResearch;
 import com.minecolonies.api.research.ILocalResearchTree;
 import com.minecolonies.api.tileentities.AbstractTileEntityRack;
 import dev.ccc.stevesmcp.core.port.Page;
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.*;
 import dev.ccc.stevesmcp.mod.Ids;
@@ -52,7 +53,11 @@ final class MineColoniesReader implements ColonyReader {
     public List<ColonySummary> colonies() {
         List<ColonySummary> out = new ArrayList<>();
         for (IColony c : lookup.all()) {
-            out.add(summary(c));
+            try {
+                out.add(summary(c));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
         return out;
     }
@@ -72,7 +77,11 @@ final class MineColoniesReader implements ColonyReader {
                 .filter(r -> r.phase() == Phase.OPEN).count();
         List<ResearchInfo> running = new ArrayList<>();
         for (ILocalResearch r : c.getResearchManager().getResearchTree().getResearchInProgress()) {
-            running.add(research(r));
+            try {
+                running.add(research(r));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
         return new ColonyOverview(summary(c), c.getCitizenManager().getMaxCitizens(), c.getStructurePack(),
                 c.isActive(), c.isColonyUnderAttack(), c.getRaiderManager().isRaided(), c.getDay(), list,
@@ -85,16 +94,24 @@ final class MineColoniesReader implements ColonyReader {
         IColony c = lookup.find(key);
         List<ICitizenData> all = new ArrayList<>();
         for (ICitizenData d : c.getCitizenManager().getCitizens()) {
-            String job = PeopleMapper.jobId(d);
-            if (jobFilter.isEmpty() || (job != null && job.toLowerCase(Locale.ROOT).contains(jobFilter))) {
-                all.add(d);
+            try {
+                String job = PeopleMapper.jobId(d);
+                if (jobFilter.isEmpty() || (job != null && job.toLowerCase(Locale.ROOT).contains(jobFilter))) {
+                    all.add(d);
+                }
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
             }
         }
         all.sort((a, b) -> Integer.compare(a.getId(), b.getId()));
         Page<ICitizenData> page = Page.of(all, offset, limit);
         List<CitizenInfo> items = new ArrayList<>();
         for (ICitizenData d : page.items()) {
-            items.add(PeopleMapper.citizen(c, d));
+            try {
+                items.add(PeopleMapper.citizen(c, d));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
         return new Page<>(items, page.total(), page.offset(), page.hasMore());
     }
@@ -102,9 +119,13 @@ final class MineColoniesReader implements ColonyReader {
     private List<IBuilding> sortedBuildings(IColony c, String typeFilter) {
         List<IBuilding> all = new ArrayList<>();
         for (IBuilding b : c.getServerBuildingManager().getBuildings().values()) {
-            String type = Mc.buildingType(b);
-            if (typeFilter.isEmpty() || type.toLowerCase(Locale.ROOT).contains(typeFilter)) {
-                all.add(b);
+            try {
+                String type = Mc.buildingType(b);
+                if (typeFilter.isEmpty() || type.toLowerCase(Locale.ROOT).contains(typeFilter)) {
+                    all.add(b);
+                }
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
             }
         }
         all.sort((a, b) -> {
@@ -122,7 +143,11 @@ final class MineColoniesReader implements ColonyReader {
         Page<IBuilding> page = Page.of(sortedBuildings(c, typeFilter), offset, limit);
         List<BuildingInfo> items = new ArrayList<>();
         for (IBuilding b : page.items()) {
-            items.add(PeopleMapper.building(c, b));
+            try {
+                items.add(PeopleMapper.building(c, b));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
         return new Page<>(items, page.total(), page.offset(), page.hasMore());
     }
@@ -151,8 +176,11 @@ final class MineColoniesReader implements ColonyReader {
             if (be instanceof AbstractTileEntityRack rack) {
                 IItemHandler inv = rack.getInventory();
                 for (int i = 0; i < inv.getSlots(); i++) {
-                    ItemStack s = inv.getStackInSlot(i);
-                    Mc.add(sums, s);
+                    try {
+                        Mc.add(sums, inv.getStackInSlot(i));
+                    } catch (RuntimeException | LinkageError e) {
+                        Skipped.one(e);
+                    }
                 }
             }
         }
@@ -188,25 +216,33 @@ final class MineColoniesReader implements ColonyReader {
                 ? Integer.compare(b.getPriority(), a.getPriority()) : Integer.compare(a.getID(), b.getID()));
         List<WorkOrderInfo> out = new ArrayList<>();
         for (IServerWorkOrder w : orders) {
-            BuilderResources.Result res = BuilderResources.missing(c, w);
-            String builder = null;
-            Pos claimedBy = null;
-            if (w.isClaimed()) {
-                claimedBy = Mc.pos(w.getClaimedBy());
-                IBuilding hut = c.getServerBuildingManager().getBuilding(w.getClaimedBy());
-                if (hut != null) {
-                    for (ICitizenData d : hut.getAllAssignedCitizen()) {
-                        builder = d.getName();
-                        break;
-                    }
-                }
+            try {
+                out.add(workOrder(c, w));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
             }
-            out.add(new WorkOrderInfo(w.getID(), w.getPriority(), w.getWorkOrderType().name(),
-                    w.getDisplayName().getString(), Mc.pos(w.getLocation()), w.getCurrentLevel(),
-                    w.getTargetLevel(), w.isClaimed(), claimedBy, builder,
-                    w.getStage() == null ? null : w.getStage().name(), res.missing(), res.note()));
         }
         return out;
+    }
+
+    private static WorkOrderInfo workOrder(IColony c, IServerWorkOrder w) {
+        BuilderResources.Result res = BuilderResources.missing(c, w);
+        String builder = null;
+        Pos claimedBy = null;
+        if (w.isClaimed()) {
+            claimedBy = Mc.pos(w.getClaimedBy());
+            IBuilding hut = c.getServerBuildingManager().getBuilding(w.getClaimedBy());
+            if (hut != null) {
+                for (ICitizenData d : hut.getAllAssignedCitizen()) {
+                    builder = d.getName();
+                    break;
+                }
+            }
+        }
+        return new WorkOrderInfo(w.getID(), w.getPriority(), w.getWorkOrderType().name(),
+                w.getDisplayName().getString(), Mc.pos(w.getLocation()), w.getCurrentLevel(),
+                w.getTargetLevel(), w.isClaimed(), claimedBy, builder,
+                w.getStage() == null ? null : w.getStage().name(), res.missing(), res.note());
     }
 
     private ResearchInfo research(ILocalResearch r) {
@@ -227,7 +263,11 @@ final class MineColoniesReader implements ColonyReader {
         tree.getCompletedList().forEach(id -> done.add(Ids.text(id)));
         List<ResearchInfo> running = new ArrayList<>();
         for (ILocalResearch r : tree.getResearchInProgress()) {
-            running.add(research(r));
+            try {
+                running.add(research(r));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
         return new ResearchStatus(done, running);
     }

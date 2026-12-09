@@ -1,6 +1,7 @@
 package dev.ccc.stevesmcp.mod.integration.ftb;
 
 import dev.ccc.stevesmcp.core.port.Page;
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.ftb.FtbQuestsReader;
 import dev.ccc.stevesmcp.core.port.ftb.TeamRef;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
@@ -90,26 +91,34 @@ final class FtbQuestsData implements FtbQuestsReader {
         Page<Chapter> page = Page.of(chapters, offset, limit);
         List<ChapterProgress> out = new ArrayList<>();
         for (Chapter chapter : page.items()) {
-            int completed = 0;
-            int open = 0;
-            List<OpenQuest> openList = new ArrayList<>();
-            for (Quest quest : chapter.getQuests()) {
-                if (isOpen(td, quest)) {
-                    open++;
-                    if (openList.size() < maxOpenPerChapter) {
-                        openList.add(new OpenQuest(code(quest.getId()), rawTitle(quest), available(td, quest),
-                                td != null && td.isStarted(quest)));
-                    }
-                } else {
-                    completed++;
-                }
+            try {
+                out.add(chapterProgress(chapter, td, maxOpenPerChapter));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
             }
-            int percent = td == null ? 0 : td.getRelativeProgress(chapter);
-            out.add(new ChapterProgress(code(chapter.getId()), rawTitle(chapter), completed,
-                    chapter.getQuests().size(), percent, open, openList));
         }
         return new ProgressReport(td != null, completedAll, totalAll,
                 new Page<>(out, page.total(), page.offset(), page.hasMore()));
+    }
+
+    private static ChapterProgress chapterProgress(Chapter chapter, TeamData td, int maxOpenPerChapter) {
+        int completed = 0;
+        int open = 0;
+        List<OpenQuest> openList = new ArrayList<>();
+        for (Quest quest : chapter.getQuests()) {
+            if (isOpen(td, quest)) {
+                open++;
+                if (openList.size() < maxOpenPerChapter) {
+                    openList.add(new OpenQuest(code(quest.getId()), rawTitle(quest), available(td, quest),
+                            td != null && td.isStarted(quest)));
+                }
+            } else {
+                completed++;
+            }
+        }
+        int percent = td == null ? 0 : td.getRelativeProgress(chapter);
+        return new ChapterProgress(code(chapter.getId()), rawTitle(chapter), completed,
+                chapter.getQuests().size(), percent, open, openList);
     }
 
     private static boolean matchesChapter(Chapter chapter, String query) {
@@ -158,13 +167,21 @@ final class FtbQuestsData implements FtbQuestsReader {
     private static QuestDetail detail(BaseQuestFile file, Quest quest) {
         List<TaskView> tasks = new ArrayList<>();
         for (Task task : quest.getTasks()) {
-            tasks.add(new TaskView(code(task.getId()), Ids.text(task.getType().getTypeId()),
-                    task.getTitle().getString(), task.getMaxProgress()));
+            try {
+                tasks.add(new TaskView(code(task.getId()), Ids.text(task.getType().getTypeId()),
+                        task.getTitle().getString(), task.getMaxProgress()));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
         List<RewardView> rewards = new ArrayList<>();
         for (Reward reward : quest.getRewards()) {
-            rewards.add(new RewardView(Ids.text(reward.getType().getTypeId()), reward.getTitle().getString(),
-                    reward.isTeamReward()));
+            try {
+                rewards.add(new RewardView(Ids.text(reward.getType().getTypeId()), reward.getTitle().getString(),
+                        reward.isTeamReward()));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
         List<Ref> deps = new ArrayList<>();
         quest.streamDependencies().forEach(dep -> deps.add(new Ref(code(dep.getId()), rawTitle(dep))));

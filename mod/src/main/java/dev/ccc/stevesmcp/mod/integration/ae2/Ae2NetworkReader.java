@@ -23,6 +23,7 @@ import appeng.api.storage.cells.IBasicCellItem;
 import appeng.blockentity.storage.DriveBlockEntity;
 import appeng.blockentity.storage.MEChestBlockEntity;
 import appeng.me.cells.BasicCellInventory;
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.ae2.Ae2Reader;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
@@ -263,13 +264,17 @@ final class Ae2NetworkReader implements Ae2Reader {
         KeyCounter counter = grid.getStorageService().getCachedInventory();
         List<StoredKey> keys = new ArrayList<>(counter.size());
         for (Object2LongMap.Entry<AEKey> entry : counter) {
-            AEKey key = entry.getKey();
-            long amount = entry.getLongValue();
-            if (amount <= 0) {
-                continue;
+            try {
+                AEKey key = entry.getKey();
+                long amount = entry.getLongValue();
+                if (amount <= 0) {
+                    continue;
+                }
+                keys.add(new StoredKey(kind(key), typeId(key), keyId(key), amount,
+                        key.hasComponents(), () -> name(key), () -> crafting.isCraftable(key)));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
             }
-            keys.add(new StoredKey(kind(key), typeId(key), keyId(key), amount,
-                    key.hasComponents(), () -> name(key), () -> crafting.isCraftable(key)));
         }
         return keys;
     }
@@ -329,8 +334,12 @@ final class Ae2NetworkReader implements Ae2Reader {
         ICraftingService crafting = grid.getCraftingService();
         List<CraftableKey> out = new ArrayList<>();
         for (AEKey key : crafting.getCraftables(AEKeyFilter.none())) {
-            out.add(new CraftableKey(kind(key), typeId(key), keyId(key),
-                    () -> name(key), () -> crafting.getCraftingFor(key).size()));
+            try {
+                out.add(new CraftableKey(kind(key), typeId(key), keyId(key),
+                        () -> name(key), () -> crafting.getCraftingFor(key).size()));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
         return out;
     }
@@ -346,10 +355,14 @@ final class Ae2NetworkReader implements Ae2Reader {
             CraftingJobStatus status = cpu.getJobStatus();
             Job job = null;
             if (status != null) {
-                AEKey what = status.crafting().what();
-                job = new Job(kind(what), typeId(what), keyId(what),
-                        () -> name(what), status.crafting().amount(), status.totalItems(), status.progress(),
-                        status.elapsedTimeNanos());
+                try {
+                    AEKey what = status.crafting().what();
+                    job = new Job(kind(what), typeId(what), keyId(what),
+                            () -> name(what), status.crafting().amount(), status.totalItems(), status.progress(),
+                            status.elapsedTimeNanos());
+                } catch (RuntimeException | LinkageError e) {
+                    Skipped.one(e);
+                }
             }
             cpus.add(new Cpu(cpuName == null ? null : cpuName.getString(), cpu.isBusy(),
                     cpu.getAvailableStorage(), cpu.getCoProcessors(), cpu.getSelectionMode().name(), job));

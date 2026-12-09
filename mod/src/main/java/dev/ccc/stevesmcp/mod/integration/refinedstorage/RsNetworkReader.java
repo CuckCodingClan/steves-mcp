@@ -21,6 +21,7 @@ import com.refinedmods.refinedstorage.common.api.support.network.NetworkNodeCont
 import com.refinedmods.refinedstorage.common.support.resource.FluidResource;
 import com.refinedmods.refinedstorage.common.support.resource.ItemResource;
 import com.refinedmods.refinedstorage.neoforge.api.RefinedStorageNeoForgeApi;
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.refinedstorage.RsReader;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
@@ -158,23 +159,32 @@ public final class RsNetworkReader implements RsReader {
         Set<com.refinedmods.refinedstorage.api.resource.ResourceKey> outputs = crafting.getOutputs();
         List<Stored> out = new ArrayList<>();
         for (ResourceAmount ra : network.getComponent(StorageNetworkComponent.class).getAll()) {
-            com.refinedmods.refinedstorage.api.resource.ResourceKey key = ra.resource();
-            String name = null;
-            boolean hasComponents = false;
-            if (key instanceof ItemResource item) {
-                hasComponents = !item.components().isEmpty();
-                if (hasComponents) {
-                    ItemStack stack = item.toItemStack(1);
-                    if (stack.has(DataComponents.CUSTOM_NAME)) {
-                        name = stack.getHoverName().getString();
-                    }
-                }
-            } else if (key instanceof FluidResource fluid) {
-                hasComponents = !fluid.components().isEmpty();
+            try {
+                out.add(stored(ra, outputs));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
             }
-            out.add(new Stored(kind(key), id(key), ra.amount(), outputs.contains(key), name, hasComponents));
         }
         return Optional.of(out);
+    }
+
+    private static Stored stored(ResourceAmount ra,
+                                 Set<com.refinedmods.refinedstorage.api.resource.ResourceKey> outputs) {
+        com.refinedmods.refinedstorage.api.resource.ResourceKey key = ra.resource();
+        String name = null;
+        boolean hasComponents = false;
+        if (key instanceof ItemResource item) {
+            hasComponents = !item.components().isEmpty();
+            if (hasComponents) {
+                ItemStack stack = item.toItemStack(1);
+                if (stack.has(DataComponents.CUSTOM_NAME)) {
+                    name = stack.getHoverName().getString();
+                }
+            }
+        } else if (key instanceof FluidResource fluid) {
+            hasComponents = !fluid.components().isEmpty();
+        }
+        return new Stored(kind(key), id(key), ra.amount(), outputs.contains(key), name, hasComponents);
     }
 
     @Override
@@ -186,7 +196,11 @@ public final class RsNetworkReader implements RsReader {
         AutocraftingNetworkComponent crafting = network.getComponent(AutocraftingNetworkComponent.class);
         List<Craftable> out = new ArrayList<>();
         for (com.refinedmods.refinedstorage.api.resource.ResourceKey key : crafting.getOutputs()) {
-            out.add(new Craftable(kind(key), id(key), crafting.getPatternsByOutput(key).size()));
+            try {
+                out.add(new Craftable(kind(key), id(key), crafting.getPatternsByOutput(key).size()));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
         return Optional.of(out);
     }
@@ -199,23 +213,31 @@ public final class RsNetworkReader implements RsReader {
         }
         List<Task> out = new ArrayList<>();
         for (TaskStatus s : network.getComponent(AutocraftingNetworkComponent.class).getStatuses()) {
-            int rejected = 0;
-            int noneFound = 0;
-            int locked = 0;
-            for (TaskStatus.Item item : s.items()) {
-                switch (item.type()) {
-                    case REJECTED -> rejected++;
-                    case NONE_FOUND -> noneFound++;
-                    case LOCKED -> locked++;
-                    default -> {
-                    }
-                }
+            try {
+                out.add(task(s));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
             }
-            out.add(new Task(s.info().id().id().toString(), kind(s.info().resource()), id(s.info().resource()),
-                    s.info().amount(), s.state().name(), s.percentageCompleted(), s.info().startTime(),
-                    rejected, noneFound, locked));
         }
         return Optional.of(out);
+    }
+
+    private static Task task(TaskStatus s) {
+        int rejected = 0;
+        int noneFound = 0;
+        int locked = 0;
+        for (TaskStatus.Item item : s.items()) {
+            switch (item.type()) {
+                case REJECTED -> rejected++;
+                case NONE_FOUND -> noneFound++;
+                case LOCKED -> locked++;
+                default -> {
+                }
+            }
+        }
+        return new Task(Ids.text(s.info().id().id()), kind(s.info().resource()), id(s.info().resource()),
+                s.info().amount(), s.state().name(), s.percentageCompleted(), s.info().startTime(),
+                rejected, noneFound, locked);
     }
 
     private static String kind(com.refinedmods.refinedstorage.api.resource.ResourceKey key) {

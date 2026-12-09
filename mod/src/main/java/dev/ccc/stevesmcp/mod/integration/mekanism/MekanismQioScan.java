@@ -1,5 +1,6 @@
 package dev.ccc.stevesmcp.mod.integration.mekanism;
 
+import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.mekanism.MekanismData;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
 import dev.ccc.stevesmcp.mod.Ids;
@@ -38,12 +39,16 @@ final class MekanismQioScan {
         QIOFrequency f = frequency(be);
         List<MekanismData.QioDrive> drives = new ArrayList<>();
         for (QIODriveData d : f.getAllDrives()) {
-            QIODriveData.QIODriveKey key = d.getKey();
-            BlockPos at = key.holder().getBlockPos();
-            ItemStack stack = key.getDriveStack();
-            drives.add(new MekanismData.QioDrive(Ids.id(BuiltInRegistries.ITEM, stack.getItem()),
-                    at.getX(), at.getY(), at.getZ(), key.driveSlot(), d.getTotalCount(), d.getCountCapacity(),
-                    d.getTotalTypes(), d.getTypeCapacity()));
+            try {
+                QIODriveData.QIODriveKey key = d.getKey();
+                BlockPos at = key.holder().getBlockPos();
+                ItemStack stack = key.getDriveStack();
+                drives.add(new MekanismData.QioDrive(Ids.id(BuiltInRegistries.ITEM, stack.getItem()),
+                        at.getX(), at.getY(), at.getZ(), key.driveSlot(), d.getTotalCount(), d.getCountCapacity(),
+                        d.getTotalTypes(), d.getTypeCapacity()));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
         }
         return new MekanismData.QioInfo(true, f.getName(), f.getTotalItemCount(), f.getTotalItemCountCapacity(),
                 f.getTotalItemTypes(false), f.getTotalItemTypeCapacity(), drives);
@@ -54,10 +59,14 @@ final class MekanismQioScan {
         List<MekanismData.QioStack> stacks = new ArrayList<>();
         // The map is live and only mutated on the server thread, which is where we are.
         for (Map.Entry<HashedItem, QIOFrequency.QIOItemTypeData> e : f.getItemDataMap().entrySet()) {
-            ItemStack template = e.getKey().getInternalStack();
-            String name = MekanismBlockScan.customName(template);
-            stacks.add(new MekanismData.QioStack(Ids.id(BuiltInRegistries.ITEM, template.getItem()),
-                    e.getValue().getCount(), name));
+            try {
+                ItemStack template = e.getKey().getInternalStack();
+                String name = MekanismBlockScan.customName(template);
+                stacks.add(new MekanismData.QioStack(Ids.id(BuiltInRegistries.ITEM, template.getItem()),
+                        e.getValue().getCount(), name));
+            } catch (RuntimeException | LinkageError err) {
+                Skipped.one(err);
+            }
         }
         return new MekanismData.QioItems(true, f.getName(), stacks);
     }
