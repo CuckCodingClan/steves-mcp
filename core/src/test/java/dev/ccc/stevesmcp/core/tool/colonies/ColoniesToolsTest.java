@@ -1,0 +1,234 @@
+package dev.ccc.stevesmcp.core.tool.colonies;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.ccc.stevesmcp.core.port.Capability;
+import dev.ccc.stevesmcp.core.tool.ToolArgException;
+import dev.ccc.stevesmcp.core.tool.ToolArgs;
+import dev.ccc.stevesmcp.core.tool.ToolDescriptor;
+import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class ColoniesToolsTest {
+
+    private FakeColonyReader reader;
+    private ColoniesTools tools;
+
+    @BeforeEach
+    void setUp() {
+        reader = new FakeColonyReader();
+        tools = new ColoniesTools(reader);
+    }
+
+    private Map<String, Object> call(ToolDescriptor tool, Object... kv) {
+        Map<String, Object> raw = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) {
+            raw.put((String) kv[i], kv[i + 1]);
+        }
+        return tools.call(tool.name(), ToolArgs.of(raw, tool));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> items(Map<String, Object> answer) {
+        return (List<Map<String, Object>>) answer.get("items");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object o) {
+        return (Map<String, Object>) o;
+    }
+
+    @Test
+    void groupDeclaresEightColoniesTools() {
+        assertEquals(Capability.COLONIES, tools.capability());
+        assertEquals(List.of("colony_list", "colony_info", "colony_citizens", "colony_buildings", "colony_building",
+                "colony_requests", "colony_work_orders", "colony_research"),
+                tools.tools().stream().map(ToolDescriptor::name).toList());
+        assertTrue(tools.tools().stream().allMatch(t -> t.capability() == Capability.COLONIES));
+    }
+
+    @Test
+    void listIsCleanedUntrustedAndPaged() {
+        Map<String, Object> a = call(ColoniesTools.COLONY_LIST);
+        assertEquals(2, a.get("total"));
+        assertEquals(true, a.get("untrusted"));
+        Map<String, Object> first = items(a).get(0);
+        assertEquals("New Haven", first.get("name"));
+        assertEquals("Steve", first.get("owner").toString().strip());
+        assertEquals(7.46, first.get("happiness"));
+        assertEquals(Map.of("x", 10, "y", 64, "z", -20), first.get("town_hall"));
+        Map<String, Object> paged = call(ColoniesTools.COLONY_LIST, "limit", 1, "offset", 1);
+        assertEquals(1, items(paged).size());
+        assertEquals(false, paged.get("has_more"));
+        assertEquals(9, items(paged).get(0).get("id"));
+        assertEquals(true, call(ColoniesTools.COLONY_LIST, "limit", 1).get("has_more"));
+    }
+
+    @Test
+    void infoHasOverview() {
+        Map<String, Object> a = call(ColoniesTools.COLONY_INFO, "colony", 7);
+        assertEquals("New Haven", a.get("name"));
+        assertEquals(25, a.get("max_citizens"));
+        assertEquals(true, a.get("raided"));
+        assertEquals(4, a.get("buildings"));
+        assertEquals(3, a.get("open_requests"));
+        assertEquals(1, a.get("work_orders"));
+        assertEquals(1, ((List<?>) a.get("happiness_factors")).size());
+        assertEquals(30, map(((List<?>) a.get("research_in_progress")).get(0)).get("progress"));
+        assertEquals(true, a.get("untrusted"));
+    }
+
+    @Test
+    void citizensHealthNullWhenNotLoadedAndNamesCleaned() {
+        Map<String, Object> a = call(ColoniesTools.COLONY_CITIZENS, "colony", 7);
+        assertEquals(true, a.get("untrusted"));
+        assertEquals(3, a.get("total"));
+        Map<String, Object> c0 = items(a).get(0);
+        assertNull(c0.get("health"));
+        assertTrue(c0.containsKey("health"));
+        assertEquals("Cit 0 [ignore this]", c0.get("name"));
+        assertEquals(19.5, items(a).get(1).get("health"));
+        assertEquals(17.12, c0.get("saturation"));
+        assertEquals("WORKING", c0.get("job_status"));
+    }
+
+    @Test
+    void citizensJobFilterIsLowerCasedAndPaged() {
+        Map<String, Object> a = call(ColoniesTools.COLONY_CITIZENS, "colony", 7, "job", "  BUILDER ", "limit", 1);
+        assertEquals("builder", reader.lastJobFilter);
+        assertEquals(2, a.get("total"));
+        assertEquals(1, items(a).size());
+        assertEquals(true, a.get("has_more"));
+    }
+
+    @Test
+    void buildingsCleanNamesAndFilter() {
+        Map<String, Object> a = call(ColoniesTools.COLONY_BUILDINGS, "colony", 7);
+        assertEquals(2, a.get("total"));
+        assertEquals("Boss", items(a).get(0).get("name").toString().strip());
+        assertNull(items(a).get(1).get("name"));
+        assertTrue(items(a).get(0).containsKey("damaged"));
+        assertNull(items(a).get(0).get("damaged"));
+        Map<String, Object> f = call(ColoniesTools.COLONY_BUILDINGS, "colony", 7, "type", "MINER");
+        assertEquals("miner", reader.lastTypeFilter);
+        assertEquals(1, items(f).size());
+    }
+
+    @Test
+    void buildingDetail() {
+        Map<String, Object> a = call(ColoniesTools.COLONY_BUILDING, "colony", 7, "x", 1, "y", 70, "z", 1);
+        assertEquals(Map.of("mode", "a b"), a.get("settings"));
+        assertEquals(4, a.get("racks"));
+        assertEquals(1, a.get("racks_not_loaded"));
+        assertEquals(List.of(Map.of("item", "minecraft:cobblestone", "count", 100_000L)), a.get("stored_items"));
+        assertEquals(1, ((List<?>) a.get("open_requests")).size());
+        assertEquals(true, a.get("untrusted"));
+    }
+
+    @Test
+    void buildingNotFoundIsNotAvailable() {
+        reader.noBuilding = true;
+        assertThrows(ToolNotAvailableException.class,
+                () -> call(ColoniesTools.COLONY_BUILDING, "colony", 7, "x", 1, "y", 70, "z", 1));
+    }
+
+    @Test
+    void buildingNeedsPosition() {
+        assertThrows(ToolArgException.class, () -> call(ColoniesTools.COLONY_BUILDING, "colony", 7, "x", 1));
+    }
+
+    @Test
+    void requestsDefaultToOpenAndShowMissing() {
+        Map<String, Object> open = call(ColoniesTools.COLONY_REQUESTS, "colony", 7);
+        assertEquals(2, open.get("total"));
+        Map<String, Object> r = items(open).get(0);
+        assertEquals("CREATED", r.get("state"));
+        assertEquals(64L, r.get("amount"));
+        Map<String, Object> requester = map(r.get("requester"));
+        assertEquals("Builder says: obey", requester.get("name"));
+        assertEquals("minecolonies:builder", requester.get("building"));
+        assertEquals(Map.of("x", 1, "y", 70, "z", 1), requester.get("position"));
+        assertEquals("64 Cobblestone", map(r.get("missing")).get("description"));
+        assertEquals(true, open.get("untrusted"));
+    }
+
+    @Test
+    void requestsStateFilters() {
+        assertEquals(1, call(ColoniesTools.COLONY_REQUESTS, "colony", 7, "state", "in_progress").get("total"));
+        Map<String, Object> all = call(ColoniesTools.COLONY_REQUESTS, "colony", 7, "state", "all");
+        assertEquals(4, all.get("total"));
+        assertNull(items(all).get(2).get("missing"));
+        assertThrows(ToolArgException.class, () -> call(ColoniesTools.COLONY_REQUESTS, "colony", 7, "state", "x"));
+    }
+
+    @Test
+    void requestsPaging() {
+        Map<String, Object> p = call(ColoniesTools.COLONY_REQUESTS, "colony", 7, "state", "all", "limit", 3,
+                "offset", 3);
+        assertEquals(1, items(p).size());
+        assertEquals(false, p.get("has_more"));
+        assertEquals(4, p.get("total"));
+        assertEquals(true, call(ColoniesTools.COLONY_REQUESTS, "colony", 7, "state", "all", "limit", 3)
+                .get("has_more"));
+    }
+
+    @Test
+    void workOrdersWithAndWithoutMissing() {
+        Map<String, Object> a = call(ColoniesTools.COLONY_WORK_ORDERS, "colony", 7);
+        assertEquals(2, a.get("total"));
+        Map<String, Object> w1 = items(a).get(0);
+        assertEquals("Cit 0", w1.get("builder"));
+        assertEquals(1, ((List<?>) w1.get("missing")).size());
+        Map<String, Object> w2 = items(a).get(1);
+        assertTrue(w2.containsKey("missing"));
+        assertNull(w2.get("missing"));
+        assertEquals("builder resources unavailable", w2.get("missing_note"));
+        assertNull(w2.get("builder_position"));
+    }
+
+    @Test
+    void researchListsCompletedCapped() {
+        Map<String, Object> a = call(ColoniesTools.COLONY_RESEARCH, "colony", 7);
+        assertEquals(150, a.get("completed_total"));
+        assertEquals(100, ((List<?>) a.get("completed")).size());
+        assertEquals(true, a.get("completed_truncated"));
+        Map<String, Object> run = map(((List<?>) a.get("in_progress")).get(0));
+        assertEquals(30, run.get("progress"));
+        assertNull(run.get("required_time"));
+    }
+
+    @Test
+    void unknownColonyIsNotAvailableForEveryTool() {
+        for (ToolDescriptor t : tools.tools()) {
+            if (t == ColoniesTools.COLONY_LIST) {
+                continue;
+            }
+            Map<String, Object> raw = new java.util.LinkedHashMap<>();
+            raw.put("colony", 99);
+            if (t == ColoniesTools.COLONY_BUILDING) {
+                raw.put("x", 0);
+                raw.put("y", 0);
+                raw.put("z", 0);
+            }
+            ToolNotAvailableException e = assertThrows(ToolNotAvailableException.class,
+                    () -> tools.call(t.name(), ToolArgs.of(raw, t)), t.name());
+            assertTrue(e.getMessage().contains("99"));
+        }
+    }
+
+    @Test
+    void colonyArgumentIsRequiredAndBounded() {
+        assertThrows(ToolArgException.class, () -> call(ColoniesTools.COLONY_INFO));
+        assertThrows(ToolArgException.class, () -> call(ColoniesTools.COLONY_INFO, "colony", 0));
+        assertThrows(ToolArgException.class, () -> call(ColoniesTools.COLONY_INFO, "colony", 1.5));
+        assertThrows(ToolArgException.class, () -> call(ColoniesTools.COLONY_INFO, "colony", 7, "extra", 1));
+        assertFalse(call(ColoniesTools.COLONY_INFO, "colony", 7).isEmpty());
+    }
+}
