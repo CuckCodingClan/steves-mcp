@@ -1,4 +1,5 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.moddev)
@@ -97,7 +98,37 @@ tasks.named<ShadowJar>("shadowJar") {
         "org.eclipse.jetty", "jakarta.servlet", "reactor", "org.reactivestreams",
         "org.yaml", "org.snakeyaml", "com.ethlo", "io.micrometer",
     ).forEach { relocate(it, "$relocationRoot.$it") }
-    exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "module-info.class", "META-INF/versions/*/module-info.class")
+    // Ship relocated base classes only: versioned entries may retain their original package.
+    exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "module-info.class", "META-INF/versions/**")
+}
+
+val shadedArchive = tasks.named<ShadowJar>("shadowJar").flatMap { it.archiveFile }
+val verifyShadedPackages = tasks.register("verifyShadedPackages") {
+    inputs.file(shadedArchive)
+    doLast {
+        val packagePath = "dev/ccc/stevesmcp/"
+        val packageName = "dev.ccc.stevesmcp."
+        val servicesPath = "META-INF/services/"
+        ZipFile(shadedArchive.get().asFile).use { jar ->
+            val bad = jar.entries().asSequence().filterNot { it.isDirectory }.filter { entry ->
+                val name = entry.name
+                when {
+                    name.endsWith(".class") -> !name.startsWith(packagePath)
+                    name.startsWith(servicesPath) -> !name.removePrefix(servicesPath).startsWith(packageName) ||
+                        jar.getInputStream(entry).bufferedReader().useLines { lines ->
+                            lines.map { it.substringBefore('#').trim() }
+                                .any { it.isNotEmpty() && !it.startsWith(packageName) }
+                        }
+                    else -> false // Manifest, licenses, and other non-code resources.
+                }
+            }.map { it.name }.toList().sorted()
+            check(bad.isEmpty()) { "Unexpected unrelocated entries in shaded mod jar:\n${bad.joinToString("\n")}" }
+        }
+    }
+}
+
+tasks.build {
+    dependsOn(verifyShadedPackages)
 }
 
 // The plain jar is not loadable (its dependencies are missing); only the shaded one is.
