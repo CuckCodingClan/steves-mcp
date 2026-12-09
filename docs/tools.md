@@ -79,12 +79,27 @@ Same shape as AE2: `rs_network_info`, `rs_list_items`, `rs_get_item`, `rs_list_c
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `ftb_list_teams` | optional `search` | teams: id, name, type, owner, members |
-| `ftb_team` | `team` (name or id) or `player` | one team with members and ranks |
-| `ftb_claim_at` | position | owner team of the chunk, whether claimed and force-loaded |
-| `ftb_team_claims` | `team` | claimed and force-loaded chunks per dimension, totals and limits |
-| `ftb_quest_progress` | `team` or `player`, optional `chapter` | chapters with completed/total quests; per chapter the open quests |
-| `ftb_quest` | `quest` (id or title search) | title, chapter, tasks, rewards, dependencies, and which teams completed it |
+Three groups, one per mod, each switched off when its mod is missing: `ftbteams` (`ftb_list_teams`,
+`ftb_team`), `ftbchunks` (`ftb_claim_at`, `ftb_team_claims`), `ftbquests` (`ftb_quest_progress`, `ftb_quest`).
+Team names, player names and quest titles are player-written: cleaned, and the answer has `"untrusted": true`.
+Quest titles also lose their `&` colour codes. The tools only read: they never create a team, claim data or quest
+progress entry.
+
+A `team` argument is a team id (uuid), a short name (`Name#1a2b3c4d`, unique), or a display name (exact, ignoring
+case). If a display name fits several teams the error lists their ids. `player` is a player name or uuid and means
+that player's effective team (the party if they are in one).
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `ftb_list_teams` | optional `search` (name, short name or id), `offset`, `limit` | page of teams: id, name, short_name, type (`player`, `party`, `server`), owner (id, name; null for server teams), member_count |
+| `ftb_team` | `team` or `player` | the above plus description, color, free_to_join and members (id, name, rank, online) |
+| `ftb_claim_at` | position | chunk_x, chunk_z, `claimed`; if claimed the owner team, force_loaded, actually_force_loaded (flag set and the team may force-load offline), claimed_at_ms, force_loaded_since_ms. A map lookup; never loads the chunk. Unknown dimension is an error |
+| `ftb_team_claims` | `team` | claimed and force-loaded chunks per dimension (chunk coordinates, at most 500 listed, `truncated` says if cut), totals, and `limits`: exempt (server teams), max_claims, max_force_loads, extra_claims, extra_force_loads, offline_force_loading. Limits are `null` when FTB Chunks has not computed them (it stores -1 until a member logs in) or the team has no claims, and `extra_*` is null for party teams |
+| `ftb_quest_progress` | `team` or `player`, optional `chapter` (hex id or title text), `offset`, `limit` | has_progress (false = team has no progress yet, counts as 0), completed_quests/total_quests over the selected chapters, and a page of chapters: id, title, completed, total, percent, open_total and the first 20 open quests (id, title, available = dependencies done, started). Answers "quests not loaded yet" before the server has finished starting |
+| `ftb_quest` | `quest` (16-digit hex id, or title text) | id, title, chapter, optional, repeatable, tasks (id, type, title, max_progress), rewards (type, title, team_reward), dependencies, completed_by_total and up to 20 completed_by (team id, name, time). A title search with one hit answers like an id; with several it returns `ambiguous: true` and up to 20 `matches` (id, title, chapter) and `more` |
+
+Left out: per-player reward claim state, item/fluid detail of tasks and rewards, quest subtitles and
+descriptions, and quest visibility (hidden quests are listed like any other).
 
 ## Mekanism (`mekanism`)
 
