@@ -24,6 +24,27 @@ versionRange = "${minecraft_range}"
 ordering = "NONE"
 side = "BOTH"
 
+[[dependencies.stevesmcp]]
+modId = "ftbchunks"
+type = "optional"
+versionRange = "[2101.1.21,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.stevesmcp]]
+modId = "ftbquests"
+type = "optional"
+versionRange = "[2101.1.34,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.stevesmcp]]
+modId = "ftbteams"
+type = "optional"
+versionRange = "[2101.1.11,)"
+ordering = "NONE"
+side = "BOTH"
+
 # Optional integrations: add one block per mod here, in the same order as mod/.../Integrations.java.
 # Optional means the game starts without it; the integration then switches itself off.
 #
