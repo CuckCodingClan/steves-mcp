@@ -27,6 +27,21 @@ side = "BOTH"
 # Optional integrations: add one block per mod here, in the same order as mod/.../Integrations.java.
 # Optional means the game starts without it; the integration then switches itself off.
 #
+# containers group (backpacks tool): Sophisticated Backpacks 3.25.78 (+ Curios 9.5.1 for the Curios slots)
+[[dependencies.stevesmcp]]
+modId = "sophisticatedbackpacks"
+type = "optional"
+versionRange = "[3.25,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.stevesmcp]]
+modId = "curios"
+type = "optional"
+versionRange = "[9.5,)"
+ordering = "NONE"
+side = "BOTH"
+#
 # [[dependencies.stevesmcp]]
 # modId = "ae2"
 # type = "optional"

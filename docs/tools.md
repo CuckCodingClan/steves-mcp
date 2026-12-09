@@ -39,10 +39,15 @@ bins and tanks, machines and most other modded blocks.
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `read_container` | position, optional `side`, `detail`, `offset`, `limit` | block id, slot count, stacks with slot numbers, fluid tanks, energy stored/capacity. Large stacks (drawers, bins) report their real count |
-| `find_containers` | position, `radius` (1-32) | containers in loaded chunks around a point: position, block id, slots used/total |
-| `find_item` | `item` or `tag`, position, `radius` (1-32), optional `limit` | containers holding the item, with counts, nearest first, plus the total |
-| `read_backpack` | `player`, optional `slot`, `detail` | contents of a Sophisticated Backpack in a player's inventory or Curios slot, including its upgrades |
+| `read_container` | position, optional `side` (`down`..`east`, default no side), `detail`, `offset`, `limit` | `block`, `side`, `aggregate`, `slots`, `stacks` (non-empty slots: `slot`, `item`, `count`, `slot_limit` when above 64) with paging, fluid `tanks`, `energy` (`stored`, `capacity`, or null). Real counts above 64 (drawers, bins). `detail: true` adds custom item names (cleaned, answer `untrusted: true`) |
+| `find_containers` | position, `radius` (1-32), paging | blocks with an item handler in loaded chunks: position, `block`, `distance`, `slots_used`, `slots_total`; nearest first; `scanned` and `truncated` (at most 2048 block entities are looked at) |
+| `find_item` | position, `radius` (1-32), exactly one of `item` or `tag` (no `#`), paging | containers holding the item, each with `count`, nearest first, plus `total_count` over all containers |
+| `read_backpack` | `player` (online), optional `slot` (inventory slot), `detail` | group `backpacks`, on when Sophisticated Backpacks is loaded. Each backpack in the inventory and (Curios loaded) Curios slots: `location`, `slot`, `item`, `opened`, `stacks`, `upgrades` (item ids). A never-filled backpack answers `opened: false` and no stacks; nothing is created |
+
+Aggregators are left out of `find_containers` and `find_item` so nothing is counted twice: Functional Storage
+drawer controllers and Sophisticated Storage controllers and IO blocks (matched by block id). They stay readable with
+`read_container` (`aggregate: true`). A double chest is listed once. Ender drawers sharing a frequency share one
+handler and are counted once. Not done: Mekanism bins' locked-but-empty item, Functional Storage locked-empty drawers.
 
 ## Applied Energistics 2 (`ae2`)
 
