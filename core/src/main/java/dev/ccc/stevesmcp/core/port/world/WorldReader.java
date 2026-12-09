@@ -26,6 +26,10 @@ public interface WorldReader {
                          String gameMode, double health, int food) {
     }
 
+    record OfflinePlayer(String uuid, String dimension, double x, double y, double z, String lastSeen,
+                         Double health, Integer xpLevel, List<Slot> inventory, int enderChestCount) {
+    }
+
     record Effect(String id, int amplifier, int durationTicks) {
     }
 
@@ -83,6 +87,8 @@ public interface WorldReader {
     List<PlayerSummary> listPlayers();
 
     PlayerDetail getPlayer(String name);
+
+    OfflinePlayer getOfflinePlayer(String nameOrUuid);
 
     PlayerInventory getPlayerInventory(String name, boolean detail);
 

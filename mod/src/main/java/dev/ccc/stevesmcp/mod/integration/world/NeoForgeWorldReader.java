@@ -52,12 +52,18 @@ public final class NeoForgeWorldReader implements WorldReader {
     }
 
     private ServerPlayer player(String name) {
-        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            if (p.getGameProfile().getName().equalsIgnoreCase(name)) {
-                return p;
-            }
+        var players = server.getPlayerList();
+        ServerPlayer match = name.length() == 36 ? players.getPlayer(java.util.UUID.fromString(name))
+                : players.getPlayerByName(name);
+        if (match != null) {
+            return match;
         }
-        throw new ToolNotAvailableException("player " + name + " is not online");
+        throw new ToolNotAvailableException("player " + name + " is not online; try get_offline_player for saved data");
+    }
+
+    @Override
+    public OfflinePlayer getOfflinePlayer(String nameOrUuid) {
+        return OfflinePlayerReader.read(server, nameOrUuid);
     }
 
     private static PlayerSummary summary(ServerPlayer p) {

@@ -111,6 +111,29 @@ final class WorldAnswers {
         return out;
     }
 
+    static Map<String, Object> offlinePlayer(WorldReader.OfflinePlayer p) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("uuid", p.uuid());
+        out.put("dimension", p.dimension());
+        out.put("x", round(p.x()));
+        out.put("y", round(p.y()));
+        out.put("z", round(p.z()));
+        out.put("last_seen", p.lastSeen());
+        out.put("health", p.health() == null ? null : round(p.health()));
+        out.put("xp_level", p.xpLevel());
+        var top = p.inventory().stream().sorted(java.util.Comparator
+                .comparingLong((WorldReader.Slot s) -> s.stack().count()).reversed()
+                .thenComparing(s -> s.stack().item()).thenComparingInt(WorldReader.Slot::slot)).limit(20).toList();
+        out.put("inventory", slots(top));
+        out.put("inventory_total", p.inventory().size());
+        if (p.inventory().size() > top.size()) {
+            out.put("inventory_truncated", true);
+        }
+        out.put("ender_chest_count", p.enderChestCount());
+        out.put("untrusted", anyUntrusted(List.of(top)));
+        return out;
+    }
+
     static double round(double value) {
         return Math.round(value * 100.0) / 100.0;
     }

@@ -47,8 +47,8 @@ class WorldToolsTest {
     @Test
     void descriptorsAreWorldCapabilityAndUnique() {
         WorldTools t = tools();
-        assertEquals(11, t.tools().size());
-        assertEquals(11, t.tools().stream().map(ToolDescriptor::name).distinct().count());
+        assertEquals(12, t.tools().size());
+        assertEquals(12, t.tools().stream().map(ToolDescriptor::name).distinct().count());
         assertTrue(t.tools().stream().allMatch(d -> d.capability() == Capability.WORLD));
         assertEquals(Capability.WORLD, t.capability());
     }
@@ -75,6 +75,28 @@ class WorldToolsTest {
         assertThrows(ToolArgException.class, () -> call(t, "get_player", Map.of("player", "a b")));
         assertThrows(ToolArgException.class, () -> call(t, "get_player", Map.of("player", "x".repeat(17))));
         assertThrows(ToolNotAvailableException.class, () -> call(t, "get_player_inventory", Map.of("player", "Alex")));
+    }
+
+    @Test
+    void offlinePlayerUsesValidatedIdentifierAndReturnsLargest20Stacks() {
+        WorldTools t = tools();
+        Map<String, Object> out = call(t, "get_offline_player", Map.of("player", "Alex"));
+        assertEquals("minecraft:the_nether", out.get("dimension"));
+        assertEquals(-3.0, out.get("z"));
+        assertEquals("2026-01-02T03:04:05Z", out.get("last_seen"));
+        assertEquals(16.0, out.get("health"));
+        assertEquals(4, out.get("xp_level"));
+        assertEquals(3, out.get("ender_chest_count"));
+        assertEquals(25, out.get("inventory_total"));
+        assertEquals(true, out.get("inventory_truncated"));
+        var stacks = list(out.get("inventory"));
+        assertEquals(20, stacks.size());
+        assertEquals(25L, stacks.getFirst().get("count"));
+        assertEquals(6L, stacks.getLast().get("count"));
+        assertEquals(out, call(t, "get_offline_player", Map.of("player", out.get("uuid"))));
+        assertTrue(assertThrows(ToolNotAvailableException.class,
+                () -> call(t, "get_offline_player", Map.of("player", "Steve"))).getMessage().contains("get_player"));
+        assertThrows(ToolArgException.class, () -> call(t, "get_offline_player", Map.of("player", "../level.dat")));
     }
 
     @Test

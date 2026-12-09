@@ -31,10 +31,11 @@ public final class WorldTools implements ToolGroup {
     public static final int MAX_LOG_LINES = 200;
     public static final List<String> LOG_LEVELS = List.of("TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL");
     private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
+    private static final Pattern PLAYER_UUID = Pattern.compile("(?i)[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}");
     private static final int BOX_LIMIT = Schemas.COORDINATE_LIMIT;
 
     private static final Map<String, Object> PLAYER = Schemas.props("player",
-            Schemas.string(16, "Online player name (letters, digits, underscore, 1-16)."));
+            Schemas.string(36, "Player name (letters, digits, underscore, 1-16) or UUID."));
 
     static ToolDescriptor tool(String name, String description, Map<String, Object> props, List<String> required) {
         return new ToolDescriptor(name, description, ToolDescriptor.schema(props, required), Capability.WORLD);
@@ -44,6 +45,11 @@ public final class WorldTools implements ToolGroup {
             "Online players: name, uuid, dimension, position, game mode, health, food.", Map.of(), List.of());
     public static final ToolDescriptor GET_PLAYER = tool("get_player",
             "One online player: the list_players fields plus XP level, active effects and spawn point.",
+            PLAYER, List.of("player"));
+    public static final ToolDescriptor GET_OFFLINE_PLAYER = tool("get_offline_player",
+            "Read saved data for an offline player by name or UUID: last position and dimension, save time, "
+                    + "health (2 = one heart), XP level, 20 largest inventory stacks and occupied ender chest slots. "
+                    + "If a name cannot be resolved, use the UUID. For an online player use get_player.",
             PLAYER, List.of("player"));
     public static final ToolDescriptor GET_PLAYER_INVENTORY = tool("get_player_inventory",
             "Main inventory, armour, offhand and ender chest of an online player, plus Curios slots (slot type "
@@ -136,8 +142,8 @@ public final class WorldTools implements ToolGroup {
 
     @Override
     public List<ToolDescriptor> tools() {
-        return List.of(LIST_PLAYERS, GET_PLAYER, GET_PLAYER_INVENTORY, LIST_REGISTRY, GET_WORLD_STATE, GET_BLOCK,
-                QUERY_BLOCKS, LIST_ENTITIES, READ_LOG, READ_EVENTS, GET_RECIPES);
+        return List.of(LIST_PLAYERS, GET_PLAYER, GET_OFFLINE_PLAYER, GET_PLAYER_INVENTORY, LIST_REGISTRY,
+                GET_WORLD_STATE, GET_BLOCK, QUERY_BLOCKS, LIST_ENTITIES, READ_LOG, READ_EVENTS, GET_RECIPES);
     }
 
     @Override
@@ -150,6 +156,7 @@ public final class WorldTools implements ToolGroup {
         return switch (toolName) {
             case "list_players" -> listPlayers();
             case "get_player" -> WorldAnswers.playerDetail(reader.getPlayer(playerName(args)));
+            case "get_offline_player" -> WorldAnswers.offlinePlayer(reader.getOfflinePlayer(playerName(args)));
             case "get_player_inventory" -> playerInventory(args);
             case "list_registry" -> listRegistry(args);
             case "get_world_state" -> worldState(args);
@@ -164,9 +171,9 @@ public final class WorldTools implements ToolGroup {
     }
 
     private static String playerName(ToolArgs args) {
-        String name = args.requiredString("player", 16).strip();
-        if (!PLAYER_NAME.matcher(name).matches()) {
-            throw new ToolArgException("player must be a name of 1-16 letters, digits or underscores");
+        String name = args.requiredString("player", 36).strip();
+        if (!PLAYER_NAME.matcher(name).matches() && !PLAYER_UUID.matcher(name).matches()) {
+            throw new ToolArgException("player must be a UUID or a name of 1-16 letters, digits or underscores");
         }
         return name;
     }

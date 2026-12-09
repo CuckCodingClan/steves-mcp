@@ -36,6 +36,17 @@ final class FakeWorldReader implements WorldReader {
     }
 
     @Override
+    public OfflinePlayer getOfflinePlayer(String nameOrUuid) {
+        if (nameOrUuid.equalsIgnoreCase("Steve") || nameOrUuid.equals(STEVE.uuid())) {
+            throw new ToolNotAvailableException("player is online; use get_player");
+        }
+        var stacks = java.util.stream.IntStream.range(0, 25)
+                .mapToObj(i -> new Slot(i, null, new StackInfo("minecraft:stone", i + 1L, null, null))).toList();
+        return new OfflinePlayer("00000000-0000-0000-0000-000000000002", "minecraft:the_nether", 12, 72, -3,
+                "2026-01-02T03:04:05Z", 16.0, 4, stacks, 3);
+    }
+
+    @Override
     public PlayerInventory getPlayerInventory(String name, boolean detail) {
         online(name);
         Map<String, Object> comps = detail ? Map.of("damage", 3, "max_damage", 1561) : null;
