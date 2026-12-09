@@ -1,0 +1,23 @@
+# Every dependency and plugin version, in one place.
+
+[versions]
+mcp-sdk = "2.1.0"
+# The MCP SDK pulls an older Jackson; keep the newer one (constraint in core/build.gradle.kts).
+jackson = "3.2.4"
+jetty = "12.1.14"
+junit = "5.11.4"
+slf4j = "2.0.20"
+shadow = "9.6.1"
+moddev = "2.0.148"
+
+[libraries]
+mcp-sdk = { module = "io.modelcontextprotocol.sdk:mcp", version.ref = "mcp-sdk" }
+jackson-core = { module = "tools.jackson.core:jackson-core", version.ref = "jackson" }
+jackson-databind = { module = "tools.jackson.core:jackson-databind", version.ref = "jackson" }
+jetty-servlet = { module = "org.eclipse.jetty.ee11:jetty-ee11-servlet", version.ref = "jetty" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+
+[plugins]
+shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
+moddev = { id = "net.neoforged.moddev", version.ref = "moddev" }
