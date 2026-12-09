@@ -14,6 +14,7 @@ import dev.ccc.stevesmcp.core.tool.ToolDescriptor;
 import dev.ccc.stevesmcp.core.tool.ToolGroup;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -23,10 +24,16 @@ import java.util.Objects;
 /** {@code server_info} and {@code list_mods}. Always on. */
 public final class ServerTools implements ToolGroup {
 
+    /** Dimensions listed by default (ATM10 has about 30). */
+    public static final int MAX_DIMENSIONS = 10;
+
     public static final ToolDescriptor SERVER_INFO = new ToolDescriptor("server_info",
-            "Minecraft, NeoForge and mod version, uptime, player count, TPS and MSPT per dimension, "
-                    + "and the optional integrations that are active.",
-            ToolDescriptor.schema(Map.of(), List.of()), Capability.SERVER);
+            "Minecraft, NeoForge and mod version, uptime, player count, TPS and MSPT per dimension (slowest "
+                    + "first, the " + ServerTools.MAX_DIMENSIONS + " slowest unless all_dimensions is true; "
+                    + "dimension_count is the real number), and the optional integrations that are active.",
+            ToolDescriptor.schema(Schemas.props("all_dimensions",
+                    Schemas.bool("List every dimension instead of the " + ServerTools.MAX_DIMENSIONS
+                            + " slowest. Default false.")), List.of()), Capability.SERVER);
 
     public static final ToolDescriptor LIST_MODS = new ToolDescriptor("list_mods",
             "Loaded mods: id, name, version. Optional case-insensitive search on id or name. "
@@ -56,13 +63,13 @@ public final class ServerTools implements ToolGroup {
     @Override
     public Map<String, Object> call(String toolName, ToolArgs args) {
         return switch (toolName) {
-            case "server_info" -> serverInfo();
+            case "server_info" -> serverInfo(args.optionalBoolean("all_dimensions", false));
             case "list_mods" -> listMods(args);
             default -> throw new IllegalStateException("no handler for tool " + toolName);
         };
     }
 
-    private Map<String, Object> serverInfo() {
+    private Map<String, Object> serverInfo(boolean allDimensions) {
         ServerInfo info = reader.serverInfo();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("minecraft_version", info.minecraftVersion());
@@ -71,8 +78,12 @@ public final class ServerTools implements ToolGroup {
         out.put("uptime_seconds", info.uptimeSeconds());
         out.put("player_count", info.playerCount());
         out.put("max_players", info.maxPlayers());
+        List<ServerInfo.DimensionTick> sorted = new ArrayList<>(info.dimensions());
+        sorted.sort(Comparator.comparingDouble(ServerInfo.DimensionTick::mspt).reversed()
+                .thenComparing(ServerInfo.DimensionTick::dimension));
         List<Map<String, Object>> dims = new ArrayList<>();
-        for (ServerInfo.DimensionTick d : info.dimensions()) {
+        for (ServerInfo.DimensionTick d : allDimensions ? sorted
+                : sorted.subList(0, Math.min(MAX_DIMENSIONS, sorted.size()))) {
             Map<String, Object> dim = new LinkedHashMap<>();
             dim.put("dimension", d.dimension());
             dim.put("tps", round(d.tps()));
@@ -80,6 +91,7 @@ public final class ServerTools implements ToolGroup {
             dims.add(dim);
         }
         out.put("dimensions", dims);
+        out.put("dimension_count", sorted.size());
         out.put("integrations", info.integrations());
         return out;
     }
