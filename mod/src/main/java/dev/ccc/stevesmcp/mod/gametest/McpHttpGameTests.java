@@ -3,9 +3,8 @@ package dev.ccc.stevesmcp.mod.gametest;
 import dev.ccc.stevesmcp.core.McpService;
 import dev.ccc.stevesmcp.core.audit.AuditLog;
 import dev.ccc.stevesmcp.core.config.McpConfig;
-import dev.ccc.stevesmcp.core.port.Readers;
+import dev.ccc.stevesmcp.mod.Integrations;
 import dev.ccc.stevesmcp.mod.NeoForgeGameThread;
-import dev.ccc.stevesmcp.mod.NeoForgeServerReader;
 import dev.ccc.stevesmcp.mod.StevesMcpMod;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -42,11 +41,10 @@ public final class McpHttpGameTests {
     public static void mcpOverHttp(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         McpConfig config = new McpConfig("127.0.0.1", 0, "/mcp", List.of(), 5000, 8, List.of());
-        Readers readers = Readers.builder().server(new NeoForgeServerReader(server)).build();
         McpService service;
         try {
-            service = McpService.start(config, TOKEN, AuditLog.NONE, readers, new NeoForgeGameThread(server),
-                    "gametest");
+            service = McpService.start(config, TOKEN, AuditLog.NONE, Integrations.createAll(server),
+                    new NeoForgeGameThread(server), "gametest");
         } catch (Exception e) {
             helper.fail("could not start the MCP core: " + e);
             return;

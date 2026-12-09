@@ -17,10 +17,6 @@ import net.neoforged.neoforgespi.language.IModInfo;
 /** Reads the server for core. Called on the server thread only. */
 public final class NeoForgeServerReader implements ServerReader {
 
-    /** Integrations later milestones add. Only ModList is consulted here, never the mod's classes. */
-    private static final List<String> INTEGRATION_MOD_IDS = List.of("ae2", "refinedstorage", "minecolonies",
-            "ftbteams", "ftbchunks", "ftbquests", "mekanism");
-
     private final MinecraftServer server;
     private final long startNanos = System.nanoTime();
 
@@ -46,8 +42,6 @@ public final class NeoForgeServerReader implements ServerReader {
             dimensions.add(new ServerInfo.DimensionTick(level.dimension().location().toString(), tps, mspt));
         }
         dimensions.sort(Comparator.comparing(ServerInfo.DimensionTick::dimension));
-        ModList mods = ModList.get();
-        List<String> integrations = INTEGRATION_MOD_IDS.stream().filter(mods::isLoaded).toList();
         return new ServerInfo(
                 SharedConstants.getCurrentVersion().getName(),
                 versionOf("neoforge"),
@@ -56,7 +50,7 @@ public final class NeoForgeServerReader implements ServerReader {
                 server.getPlayerCount(),
                 server.getMaxPlayers(),
                 dimensions,
-                integrations);
+                Integrations.activeModIds());
     }
 
     @Override

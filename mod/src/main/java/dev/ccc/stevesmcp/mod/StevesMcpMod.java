@@ -3,7 +3,6 @@ package dev.ccc.stevesmcp.mod;
 import com.mojang.logging.LogUtils;
 import dev.ccc.stevesmcp.core.McpService;
 import dev.ccc.stevesmcp.core.McpVersion;
-import dev.ccc.stevesmcp.core.port.Readers;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLPaths;
@@ -35,8 +34,8 @@ public final class StevesMcpMod {
     private synchronized void start(MinecraftServer server) {
         stop();
         try {
-            Readers readers = Readers.builder().server(new NeoForgeServerReader(server)).build();
-            service = McpService.start(FMLPaths.CONFIGDIR.get(), FMLPaths.GAMEDIR.get().resolve("logs"), readers,
+            service = McpService.start(FMLPaths.CONFIGDIR.get(), FMLPaths.GAMEDIR.get().resolve("logs"),
+                    Integrations.createAll(server),
                     new NeoForgeGameThread(server), McpVersion.current());
         } catch (Exception | LinkageError e) {
             LOGGER.error("Steve's MCP could not start; the game continues without it", e);

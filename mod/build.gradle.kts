@@ -49,6 +49,12 @@ dependencies {
     }
 }
 
+// Each optional integration adds its repositories and compileOnly/localRuntime dependencies in its own file
+// under mod/integrations/ (see the README there), so this file does not change when a group is added.
+fileTree("integrations") { include("*.gradle.kts") }.files.sortedBy { it.name }.forEach { script ->
+    apply(from = script)
+}
+
 tasks.processResources {
     val values = mapOf(
         "version" to project.version,
