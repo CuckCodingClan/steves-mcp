@@ -1,0 +1,77 @@
+package dev.ccc.stevesmcp.mod.integration.world;
+
+import dev.ccc.stevesmcp.core.port.world.EventBuffer;
+import dev.ccc.stevesmcp.core.tool.ToolGroup;
+import dev.ccc.stevesmcp.core.tool.world.LogTail;
+import dev.ccc.stevesmcp.core.tool.world.WorldTools;
+import dev.ccc.stevesmcp.mod.Integration;
+import java.nio.file.Path;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.ServerChatEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.player.AdvancementEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import org.jetbrains.annotations.Nullable;
+
+/** Players, registries, world state, blocks, entities, log, events and recipes; always on. */
+public final class WorldIntegration implements Integration {
+
+    /** Listeners are registered once per JVM; the buffer they feed is replaced at each server start. */
+    private static volatile EventBuffer current = new EventBuffer();
+    private static boolean registered;
+
+    @Override
+    public @Nullable String requiredModId() {
+        return null;
+    }
+
+    @Override
+    public ToolGroup create(MinecraftServer server) {
+        EventBuffer buffer = new EventBuffer();
+        current = buffer;
+        registerListeners();
+        Path log = FMLPaths.GAMEDIR.get().resolve("logs").resolve("latest.log");
+        return new WorldTools(new NeoForgeWorldReader(server), buffer, new LogTail(log));
+    }
+
+    private static synchronized void registerListeners() {
+        if (registered) {
+            return;
+        }
+        registered = true;
+        NeoForge.EVENT_BUS.addListener(WorldIntegration::onChat);
+        NeoForge.EVENT_BUS.addListener(WorldIntegration::onJoin);
+        NeoForge.EVENT_BUS.addListener(WorldIntegration::onLeave);
+        NeoForge.EVENT_BUS.addListener(WorldIntegration::onDeath);
+        NeoForge.EVENT_BUS.addListener(WorldIntegration::onAdvancement);
+    }
+
+    private static void onChat(ServerChatEvent event) {
+        current.publish("chat", event.getPlayer().getGameProfile().getName(), event.getRawText());
+    }
+
+    private static void onJoin(PlayerEvent.PlayerLoggedInEvent event) {
+        current.publish("join", event.getEntity().getGameProfile().getName(), "");
+    }
+
+    private static void onLeave(PlayerEvent.PlayerLoggedOutEvent event) {
+        current.publish("leave", event.getEntity().getGameProfile().getName(), "");
+    }
+
+    private static void onDeath(LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            current.publish("death", player.getGameProfile().getName(),
+                    event.getSource().getLocalizedDeathMessage(player).getString());
+        }
+    }
+
+    private static void onAdvancement(AdvancementEvent.AdvancementEarnEvent event) {
+        String id = event.getAdvancement().id().toString();
+        if (event.getEntity() instanceof ServerPlayer player && !id.startsWith("minecraft:recipes/")) {
+            current.publish("advancement", player.getGameProfile().getName(), id);
+        }
+    }
+}

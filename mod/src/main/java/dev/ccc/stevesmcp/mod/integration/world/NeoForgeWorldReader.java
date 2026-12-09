@@ -1,0 +1,198 @@
+package dev.ccc.stevesmcp.mod.integration.world;
+
+import dev.ccc.stevesmcp.core.port.Page;
+import dev.ccc.stevesmcp.core.port.world.WorldReader;
+import dev.ccc.stevesmcp.core.tool.BlockPosition;
+import dev.ccc.stevesmcp.core.tool.ToolArgException;
+import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.block.Block;
+
+/** Reads the game for the {@code world} tools. Server thread only. Never loads chunks, never changes anything. */
+public final class NeoForgeWorldReader implements WorldReader {
+
+    private final MinecraftServer server;
+
+    public NeoForgeWorldReader(MinecraftServer server) {
+        this.server = server;
+    }
+
+    private ServerLevel level(String dimension) {
+        ResourceLocation id = ResourceLocation.tryParse(dimension);
+        if (id == null) {
+            throw new ToolArgException("not a dimension id: " + dimension);
+        }
+        ServerLevel level = server.getLevel(ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, id));
+        if (level == null) {
+            throw new ToolNotAvailableException("dimension " + dimension + " is not loaded");
+        }
+        return level;
+    }
+
+    private ServerPlayer player(String name) {
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (p.getGameProfile().getName().equalsIgnoreCase(name)) {
+                return p;
+            }
+        }
+        throw new ToolNotAvailableException("player " + name + " is not online");
+    }
+
+    private static PlayerSummary summary(ServerPlayer p) {
+        return new PlayerSummary(p.getGameProfile().getName(), p.getUUID().toString(),
+                p.level().dimension().location().toString(), p.getX(), p.getY(), p.getZ(),
+                p.gameMode.getGameModeForPlayer().getName(), p.getHealth(), p.getFoodData().getFoodLevel());
+    }
+
+    @Override
+    public List<PlayerSummary> listPlayers() {
+        List<PlayerSummary> out = new ArrayList<>();
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            out.add(summary(p));
+        }
+        return out;
+    }
+
+    @Override
+    public PlayerDetail getPlayer(String name) {
+        ServerPlayer p = player(name);
+        List<Effect> effects = new ArrayList<>();
+        for (MobEffectInstance e : p.getActiveEffects()) {
+            effects.add(new Effect(StackMapper.id(e.getEffect()), e.getAmplifier(), e.getDuration()));
+        }
+        BlockPos respawn = p.getRespawnPosition();
+        Spawn spawn = respawn == null ? null
+                : new Spawn(p.getRespawnDimension().location().toString(), respawn.getX(), respawn.getY(),
+                        respawn.getZ());
+        return new PlayerDetail(summary(p), p.experienceLevel, effects, spawn);
+    }
+
+    @Override
+    public PlayerInventory getPlayerInventory(String name, boolean detail) {
+        ServerPlayer p = player(name);
+        var inv = p.getInventory();
+        List<Slot> main = slots(inv.items, null, detail);
+        List<Slot> armor = new ArrayList<>();
+        EquipmentSlot[] order = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+        for (int i = 0; i < order.length; i++) {
+            ItemStack s = p.getItemBySlot(order[i]);
+            if (!s.isEmpty()) {
+                armor.add(new Slot(i, order[i].getName(), StackMapper.map(s, detail)));
+            }
+        }
+        List<Slot> offhand = slots(inv.offhand, null, detail);
+        List<Slot> ender = slots(p.getEnderChestInventory(), detail);
+        // Curios is not read: no compile dependency on it.
+        return new PlayerInventory(p.getGameProfile().getName(), main, armor, offhand, ender, null);
+    }
+
+    private static List<Slot> slots(List<ItemStack> stacks, String label, boolean detail) {
+        List<Slot> out = new ArrayList<>();
+        for (int i = 0; i < stacks.size(); i++) {
+            if (!stacks.get(i).isEmpty()) {
+                out.add(new Slot(i, label, StackMapper.map(stacks.get(i), detail)));
+            }
+        }
+        return out;
+    }
+
+    private static List<Slot> slots(Container c, boolean detail) {
+        List<Slot> out = new ArrayList<>();
+        for (int i = 0; i < c.getContainerSize(); i++) {
+            if (!c.getItem(i).isEmpty()) {
+                out.add(new Slot(i, null, StackMapper.map(c.getItem(i), detail)));
+            }
+        }
+        return out;
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public Page<String> listRegistry(String registryId, String search, int offset, int limit) {
+        ResourceLocation id = ResourceLocation.tryParse(registryId);
+        Registry<?> registry = id == null ? null : BuiltInRegistries.REGISTRY.get(id);
+        if (registry == null) {
+            // dynamic registries (biomes, enchantments, ...) live in the server's registry access
+            registry = id == null ? null
+                    : server.registryAccess().registry(ResourceKey.createRegistryKey(id)).orElse(null);
+        }
+        if (registry == null) {
+            throw new ToolArgException("unknown registry: " + registryId);
+        }
+        String needle = search == null ? "" : search.toLowerCase(Locale.ROOT);
+        List<String> ids = new ArrayList<>();
+        for (ResourceLocation key : ((Registry) registry).keySet()) {
+            String s = key.toString();
+            if (needle.isEmpty() || s.contains(needle)) {
+                ids.add(s);
+            }
+        }
+        ids.sort(Comparator.naturalOrder());
+        return Page.of(ids, offset, limit);
+    }
+
+    @Override
+    public WorldState worldState(String dimension) {
+        ServerLevel level = level(dimension);
+        Map<String, String> rules = new LinkedHashMap<>();
+        GameRules gr = level.getGameRules();
+        GameRules.visitGameRuleTypes(new GameRules.GameRuleTypeVisitor() {
+            @Override
+            public <T extends GameRules.Value<T>> void visit(GameRules.Key<T> key, GameRules.Type<T> type) {
+                rules.put(key.getId(), gr.getRule(key).serialize());
+            }
+        });
+        String weather = level.isThundering() ? "thunder" : level.isRaining() ? "rain" : "clear";
+        return new WorldState(dimension, level.getGameTime(), level.getDayTime(), level.getDayTime() / 24000L,
+                weather, level.getDifficulty().getKey(), new java.util.TreeMap<>(rules));
+    }
+
+    @Override
+    public BlockInfo getBlock(BlockPosition pos) {
+        return BlockReader.get(level(pos.dimension()), pos);
+    }
+
+    @Override
+    public BlockScan queryBlocks(String dimension, int x1, int y1, int z1, int x2, int y2, int z2, String block,
+                                 int limit) {
+        Block only = null;
+        if (block != null) {
+            ResourceLocation id = ResourceLocation.tryParse(block);
+            only = id == null ? null : BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
+            if (only == null) {
+                throw new ToolArgException("unknown block: " + block);
+            }
+        }
+        return BlockReader.scan(level(dimension), x1, y1, z1, x2, y2, z2, only, limit, msg -> {
+            throw new ToolNotAvailableException(msg);
+        });
+    }
+
+    @Override
+    public EntityScan listEntities(BlockPosition center, int radius, String type, int limit) {
+        return BlockReader.entities(level(center.dimension()), center, radius, type, limit);
+    }
+
+    @Override
+    public List<RecipeInfo> recipes(String item, String type) {
+        return RecipeMapper.recipes(server, item, type);
+    }
+}

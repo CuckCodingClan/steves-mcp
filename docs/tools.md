@@ -20,16 +20,16 @@ Common result conventions:
 | `server_info` | none | Minecraft, NeoForge and mod version, TPS and MSPT per dimension, uptime, player count, list of loaded integrations |
 | `list_players` | none | online players: name, uuid, dimension, position, game mode, health, food |
 | `get_player` | `player` | one online player: the above plus XP level, effects, spawn point |
-| `get_player_inventory` | `player`, optional `detail` | main inventory, armour, offhand, ender chest, Curios slots if present |
+| `get_player_inventory` | `player`, optional `detail` | main inventory, armour, offhand, ender chest (occupied slots only). **Curios slots are not read** (no compile dependency); `curios` is `"not read"`. Backpacks: `read_backpack` |
 | `list_mods` | optional `search`, `offset`, `limit` | loaded mods: id, name, version |
 | `list_registry` | `registry`, optional `search`, `offset`, `limit` | ids in a registry (items, blocks, fluids, entity types...) |
-| `get_world_state` | `dimension` | time, day, weather, difficulty, game rules |
+| `get_world_state` | optional `dimension` | time, day, weather, difficulty, game rules |
 | `get_block` | position | block id, block state properties, block entity type, whether it has an item, fluid or energy handler |
 | `query_blocks` | `dimension`, box `min_x`..`max_z`, optional `block`, `limit` | non-air blocks in a box (max 32768 blocks scanned) |
 | `list_entities` | position, `radius` (1-64), optional `type`, `limit` | entities nearest first |
 | `read_log` | optional `lines`, `level`, `search` | newest server log lines, IPs masked |
-| `read_events` | optional `after`, `run`, `limit` | chat, join, leave, death and advancement events since a cursor |
-| `get_recipes` | `item`, optional `type`, `limit` | recipes that produce the item, from the live recipe manager (KubeJS changes included) |
+| `read_events` | optional `after`, `run`, `limit` | chat, join, leave, death and advancement events since a cursor: `events` (sequence, time, type, player, text), `cursor`, `latest`, `run` (random per server start), `dropped`, `reset`, `has_more`. Newest 500 kept in memory; a cursor from another run or ahead of the feed answers `reset: true` with the newest events |
+| `get_recipes` | `item`, optional `type`, `limit` | recipes that produce the item, from the live recipe manager (KubeJS changes included): id, type, ingredients (first 5 alternatives as item ids, `tags` when the ingredient is a tag, `alternatives` = total), result and count |
 
 ## Containers (always available)
 
