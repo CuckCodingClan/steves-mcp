@@ -24,11 +24,11 @@ Gradle: one root build, `core` and `mod` subprojects, ModDevGradle for `mod`, ve
 `gradle/libs.versions.toml`. `mod` bundles `core` and its libraries into the mod jar with
 jar-in-jar or shading (relocated), so the server needs only our one jar.
 
-## Reader ports and capabilities
+## Tool groups and capabilities
 
-Each tool group is backed by one reader interface in `core` (`dev.ccc.stevesmcp.core.port`).
-The mod registers an implementation for each group whose mod is present; the catalog lists only
-tools whose reader is registered.
+Tools come in groups. A group is one `ToolGroup` (`dev.ccc.stevesmcp.core.tool`) in `core`, backed by one reader
+port (`dev.ccc.stevesmcp.core.port`) that the mod implements. The catalog lists the tools of the groups the mod
+created, in registration order, minus `disabledTools`.
 
 | Capability | Port | Present when |
 |---|---|---|
@@ -45,15 +45,44 @@ tools whose reader is registered.
 
 Ports take and return plain records defined in `core` (positions, item stacks as registry id +
 count + optional component summary, pages with `total`, `offset`, `has_more`, `truncated`).
-They never return Minecraft objects.
+They never return Minecraft objects. Counts are `long` everywhere.
+
+### Adding a tool group
+
+A group lives in its own new files; the only shared edit is one line in `Integrations.ALL`.
+
+1. **Port** (`core/.../port/`): a reader interface and result records. No Minecraft types.
+2. **Group** (`core/.../tool/<name>/XxxTools implements ToolGroup`, constructor takes the reader): declare
+   `ToolDescriptor`s (`tools()`) and answer in `call(toolName, args)`, which runs on the game thread with
+   arguments already checked against the schema. Throw `ToolArgException` for bad input and
+   `ToolNotAvailableException` for "nothing there" (for example no AE2 network at that position); both become an
+   error result with the message. Tool names must be unique across all groups (checked at start).
+3. **Helpers** (same package):
+   - `Schemas`: property builders `string(maxLen, desc)`, `integer(min, max, desc)`, `bool(desc)`,
+     `resourceId(desc)`, `enumOf(values, desc)`; ready-made sets `position()` (x, y, z, optional dimension; use
+     `Schemas.POSITION_REQUIRED` as the required list) and `paging()` (offset, limit); `props(...)` and
+     `merge(...)` to combine them.
+   - `ToolArgs.position()` returns a `BlockPosition(dimension, x, y, z)`, `ToolArgs.paging()` returns
+     `Paging(offset, limit)`; both validate ranges and ids.
+   - `Answers.page(items, page, untrusted)`, `Answers.stack(itemId, long count)`,
+     `Answers.notLoaded(BlockPosition)`. Clean player-written text with `UntrustedText.clean` and set
+     `untrusted` to true.
+4. **Mod** (`mod/.../integration/<name>/`): the reader implementation, plus an `Integration` class whose
+   `requiredModId()` is the mod id (or null if always on) and whose `create(server)` builds the group. Register it
+   with one line in `Integrations.ALL` (`XxxIntegration::new`, alphabetical).
+5. **Build** (`mod/integrations/<name>.gradle.kts`): repositories and `compileOnly` / `localRuntime`
+   dependencies; see `mod/integrations/README.md`. Add an optional dependency block to `neoforge.mods.toml`.
+
+Class-loading rule: the `Integration` class must not touch the optional mod's classes outside `create()` (or
+classes only reached from it). `Integrations.createAll` checks `ModList.isLoaded` before calling `create()`,
+catches `Exception | LinkageError` per integration and logs it, so a broken integration never stops the others.
+`server_info.integrations` lists the mod ids of the integrations that were created.
 
 ### Optional integrations
 
 Each integration lives in its own package under `mod/.../integration/<mod>/` and is the only code
-that references that mod's classes. The mod checks `ModList.get().isLoaded("<modid>")` before
-touching the package, so a missing mod never causes a `ClassNotFoundException`. Integration mods
-are `compileOnly` dependencies (from CurseMaven or the mod's own Maven) and `optional` in
-`neoforge.mods.toml`.
+that references that mod's classes. Integration mods are `compileOnly` dependencies (from CurseMaven or the
+mod's own Maven) and `optional` in `neoforge.mods.toml`.
 
 ## Threading
 
