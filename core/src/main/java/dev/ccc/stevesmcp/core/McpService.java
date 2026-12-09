@@ -1,0 +1,65 @@
+package dev.ccc.stevesmcp.core;
+
+import dev.ccc.stevesmcp.core.audit.JsonlAuditLog;
+import dev.ccc.stevesmcp.core.config.ConfigLoader;
+import dev.ccc.stevesmcp.core.config.McpConfig;
+import dev.ccc.stevesmcp.core.port.Readers;
+
+import java.nio.file.Path;
+
+/**
+ * What the mod calls: load config and token from {@code <configDir>/stevesmcp/}, open the audit log in
+ * {@code <logsDir>/stevesmcp-audit.jsonl}, start the server. Close it when the game server stops.
+ */
+public final class McpService implements AutoCloseable {
+
+    private static final System.Logger LOG = System.getLogger(McpService.class.getName());
+
+    private final McpCore core;
+    private final McpConfig config;
+
+    private McpService(McpCore core, McpConfig config) {
+        this.core = core;
+        this.config = config;
+    }
+
+    /** @throws dev.ccc.stevesmcp.core.config.ConfigException if the config is invalid */
+    public static McpService start(Path configDir, Path logsDir, Readers readers, GameThread gameThread,
+                                   String modVersion) throws Exception {
+        ConfigLoader.Loaded loaded = ConfigLoader.load(configDir.resolve("stevesmcp"));
+        return start(loaded.config(), loaded.token(), new JsonlAuditLog(logsDir.resolve("stevesmcp-audit.jsonl")),
+                readers, gameThread, modVersion);
+    }
+
+    /** Starts with explicit settings (tests, ephemeral port). */
+    public static McpService start(McpConfig config, String token, dev.ccc.stevesmcp.core.audit.AuditLog audit,
+                                   Readers readers, GameThread gameThread, String modVersion) throws Exception {
+        McpCore core = new McpCore(config, token, readers, gameThread, audit, modVersion);
+        try {
+            core.start();
+        } catch (Exception e) {
+            core.close();
+            throw e;
+        }
+        LOG.log(System.Logger.Level.INFO, "Steve's MCP listening on {0}:{1}{2}, {3} tools, read-only",
+                config.bind(), core.port(), config.path(), core.catalog().tools().size());
+        return new McpService(core, config);
+    }
+
+    public int port() {
+        return core.port();
+    }
+
+    public McpConfig config() {
+        return config;
+    }
+
+    public McpCore core() {
+        return core;
+    }
+
+    @Override
+    public void close() throws Exception {
+        core.close();
+    }
+}
