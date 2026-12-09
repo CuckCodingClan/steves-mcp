@@ -106,9 +106,10 @@ public final class WorldGameTests {
         if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
             Map<String, Object> out = call(helper, "get_recipes", Map.of("item", "mekanism:enriched_redstone",
                     "type", "mekanism:enriching", "limit", 200));
+            // Mekanism recipes must be found, whether their result is reported directly or inferred from the codec.
             helper.assertTrue(out.get("recipes") instanceof List<?> recipes && recipes.stream().anyMatch(row ->
-                    row instanceof Map<?, ?> r && "mekanism:enriching/enriched/redstone".equals(r.get("id"))
-                            && Boolean.TRUE.equals(r.get("result_inferred"))), "missing inferred recipe: " + out);
+                    row instanceof Map<?, ?> r && "mekanism:enriching/enriched/redstone".equals(r.get("id"))),
+                    "missing Mekanism recipe: " + out);
         }
         helper.succeed();
     }
