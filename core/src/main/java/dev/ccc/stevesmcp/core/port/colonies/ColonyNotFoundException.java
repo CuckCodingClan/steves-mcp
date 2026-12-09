@@ -10,6 +10,17 @@ public final class ColonyNotFoundException extends RuntimeException {
         this.colonyId = colonyId;
     }
 
+    /** The id exists in several dimensions and the caller did not say which. */
+    public static ColonyNotFoundException ambiguous(int colonyId, java.util.List<String> dimensions) {
+        return new ColonyNotFoundException(colonyId, "colony id " + colonyId + " exists in several dimensions ("
+                + String.join(", ", dimensions) + "); pass dimension");
+    }
+
+    private ColonyNotFoundException(int colonyId, String message) {
+        super(message);
+        this.colonyId = colonyId;
+    }
+
     public int colonyId() {
         return colonyId;
     }

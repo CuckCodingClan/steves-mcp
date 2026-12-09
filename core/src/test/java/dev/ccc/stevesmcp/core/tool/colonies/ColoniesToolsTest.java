@@ -224,6 +224,17 @@ class ColoniesToolsTest {
     }
 
     @Test
+    void dimensionNarrowsAndAmbiguityIsReported() {
+        assertEquals(7, call(ColoniesTools.COLONY_INFO, "colony", 7, "dimension", "minecraft:overworld").get("id"));
+        assertThrows(ToolNotAvailableException.class,
+                () -> call(ColoniesTools.COLONY_INFO, "colony", 7, "dimension", "minecraft:the_nether"));
+        reader.ambiguous = true;
+        ToolNotAvailableException e = assertThrows(ToolNotAvailableException.class,
+                () -> call(ColoniesTools.COLONY_INFO, "colony", 7));
+        assertTrue(e.getMessage().contains("pass dimension"));
+    }
+
+    @Test
     void colonyArgumentIsRequiredAndBounded() {
         assertThrows(ToolArgException.class, () -> call(ColoniesTools.COLONY_INFO));
         assertThrows(ToolArgException.class, () -> call(ColoniesTools.COLONY_INFO, "colony", 0));

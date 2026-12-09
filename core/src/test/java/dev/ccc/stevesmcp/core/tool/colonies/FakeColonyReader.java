@@ -21,11 +21,16 @@ final class FakeColonyReader implements ColonyReader {
     int citizenCount = 3;
     boolean noBuilding;
 
-    private void check(int id) {
-        if (id != ID) {
-            throw new ColonyNotFoundException(id);
+    private void check(ColonyKey key) {
+        if (key.id() != ID || (key.dimension() != null && !key.dimension().equals("minecraft:overworld"))) {
+            throw new ColonyNotFoundException(key.id());
+        }
+        if (ambiguous) {
+            throw ColonyNotFoundException.ambiguous(key.id(), List.of("minecraft:overworld", "minecraft:the_nether"));
         }
     }
+
+    boolean ambiguous;
 
     ColonySummary summary() {
         return new ColonySummary(ID, colonyName, "minecraft:overworld", HALL, "Steve\u0007", citizenCount, 7.456);
@@ -38,7 +43,7 @@ final class FakeColonyReader implements ColonyReader {
     }
 
     @Override
-    public ColonyOverview overview(int id) {
+    public ColonyOverview overview(ColonyKey id) {
         check(id);
         return new ColonyOverview(summary(), 25, "medievaloak", true, false, true, 12,
                 List.of(new HappinessFactor("food", 2)), 4, 3, 1,
@@ -47,7 +52,7 @@ final class FakeColonyReader implements ColonyReader {
     }
 
     @Override
-    public Page<CitizenInfo> citizens(int id, String job, int offset, int limit) {
+    public Page<CitizenInfo> citizens(ColonyKey id, String job, int offset, int limit) {
         check(id);
         lastJobFilter = job;
         List<CitizenInfo> all = new ArrayList<>();
@@ -65,7 +70,7 @@ final class FakeColonyReader implements ColonyReader {
     }
 
     @Override
-    public Page<BuildingInfo> buildings(int id, String type, int offset, int limit) {
+    public Page<BuildingInfo> buildings(ColonyKey id, String type, int offset, int limit) {
         check(id);
         lastTypeFilter = type;
         List<BuildingInfo> all = List.of(info("minecolonies:builder", "Boss\u0001"), info("minecolonies:miner", null));
@@ -78,7 +83,7 @@ final class FakeColonyReader implements ColonyReader {
     }
 
     @Override
-    public Optional<BuildingDetail> building(int id, int x, int y, int z) {
+    public Optional<BuildingDetail> building(ColonyKey id, int x, int y, int z) {
         check(id);
         if (noBuilding) {
             return Optional.empty();
@@ -94,14 +99,14 @@ final class FakeColonyReader implements ColonyReader {
     }
 
     @Override
-    public List<RequestInfo> requests(int id) {
+    public List<RequestInfo> requests(ColonyKey id) {
         check(id);
         return List.of(request("a", Phase.OPEN), request("b", Phase.IN_PROGRESS), request("c", Phase.DONE),
                 request("d", Phase.OPEN));
     }
 
     @Override
-    public List<WorkOrderInfo> workOrders(int id) {
+    public List<WorkOrderInfo> workOrders(ColonyKey id) {
         check(id);
         return List.of(
                 new WorkOrderInfo(1, 3, "BUILD", "Home", new Pos(5, 70, 5), 0, 1, true, new Pos(1, 70, 1),
@@ -112,7 +117,7 @@ final class FakeColonyReader implements ColonyReader {
     }
 
     @Override
-    public ResearchStatus research(int id) {
+    public ResearchStatus research(ColonyKey id) {
         check(id);
         List<String> done = new ArrayList<>();
         for (int i = 0; i < 150; i++) {

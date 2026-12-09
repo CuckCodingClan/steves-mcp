@@ -7,8 +7,8 @@ import java.util.Optional;
 
 /**
  * What the colony tools need from MineColonies, with no Minecraft or MineColonies types. The mod implements it
- * (on the server thread). Every method that takes a colony id throws {@link ColonyNotFoundException} when no
- * colony has that id. Text fields that a player can write (colony, citizen, building and requester names) are
+ * (on the server thread). Every method that takes a {@link ColonyKey} throws {@link ColonyNotFoundException} when no
+ * colony matches (or, without a dimension, when several do: ids are per dimension). Text fields that a player can write (colony, citizen, building and requester names) are
  * passed on raw; the tools clean them.
  */
 public interface ColonyReader {
@@ -16,26 +16,30 @@ public interface ColonyReader {
     /** All colonies in all dimensions, ordered by id. */
     List<ColonySummary> colonies();
 
-    ColonyOverview overview(int colonyId);
+    ColonyOverview overview(ColonyKey colony);
 
     /**
      * @param jobFilter lower-case text; empty means no filter. A citizen matches when its job id contains the
      *                  text (so {@code builder} and {@code minecolonies:builder} both work).
      */
-    Page<CitizenInfo> citizens(int colonyId, String jobFilter, int offset, int limit);
+    Page<CitizenInfo> citizens(ColonyKey colony, String jobFilter, int offset, int limit);
 
     /** @param typeFilter lower-case text; empty means no filter. Matches when the building type id contains it. */
-    Page<BuildingInfo> buildings(int colonyId, String typeFilter, int offset, int limit);
+    Page<BuildingInfo> buildings(ColonyKey colony, String typeFilter, int offset, int limit);
 
     /** The building whose hut block is at the position, or empty. */
-    Optional<BuildingDetail> building(int colonyId, int x, int y, int z);
+    Optional<BuildingDetail> building(ColonyKey colony, int x, int y, int z);
 
     /** Every request the colony's request manager holds, in a stable order. */
-    List<RequestInfo> requests(int colonyId);
+    List<RequestInfo> requests(ColonyKey colony);
 
-    List<WorkOrderInfo> workOrders(int colonyId);
+    List<WorkOrderInfo> workOrders(ColonyKey colony);
 
-    ResearchStatus research(int colonyId);
+    ResearchStatus research(ColonyKey colony);
+
+    /** Colony ids are only unique per dimension; {@code dimension} null means any (fails when ambiguous). */
+    record ColonyKey(int id, String dimension) {
+    }
 
     record Pos(int x, int y, int z) {
     }

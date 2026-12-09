@@ -34,6 +34,8 @@ public final class ColoniesTools implements ToolGroup {
 
     private static final Map<String, Object> COLONY = Schemas.integer(1, Integer.MAX_VALUE,
             "Colony id, from colony_list.");
+    private static final Map<String, Object> DIM = Schemas.resourceId(
+            "Dimension of the colony. Needed only when the id exists in several dimensions (ids are per dimension).");
 
     public static final ToolDescriptor COLONY_LIST = new ToolDescriptor("colony_list",
             "Colonies on the server: id, name, dimension, town hall position, owner, citizen count, happiness. "
@@ -43,26 +45,26 @@ public final class ColoniesTools implements ToolGroup {
     public static final ToolDescriptor COLONY_INFO = new ToolDescriptor("colony_info",
             "Overview of one colony: citizens, max citizens, happiness and its factors, attack and raid state, "
                     + "research in progress, number of buildings, open requests and work orders.",
-            ToolDescriptor.schema(Schemas.props("colony", COLONY), List.of("colony")), Capability.COLONIES);
+            ToolDescriptor.schema(Schemas.props("colony", COLONY, "dimension", DIM), List.of("colony")), Capability.COLONIES);
 
     public static final ToolDescriptor COLONY_CITIZENS = new ToolDescriptor("colony_citizens",
             "Citizens of a colony: name, job, workplace, skill levels, happiness, health (null when the citizen "
                     + "is not loaded), saturation, status, job status, sick. Optional job filter (text in the job id).",
-            ToolDescriptor.schema(Schemas.merge(Schemas.props("colony", COLONY,
+            ToolDescriptor.schema(Schemas.merge(Schemas.props("colony", COLONY, "dimension", DIM,
                     "job", Schemas.string(64, "Only citizens whose job id contains this text, e.g. builder.")),
                     Schemas.paging()), List.of("colony")), Capability.COLONIES);
 
     public static final ToolDescriptor COLONY_BUILDINGS = new ToolDescriptor("colony_buildings",
             "Buildings of a colony: type, level, max level, position, style, assigned workers, built, upgrading, "
                     + "damaged (null when MineColonies has no such flag). Optional type filter (text in the type id).",
-            ToolDescriptor.schema(Schemas.merge(Schemas.props("colony", COLONY,
+            ToolDescriptor.schema(Schemas.merge(Schemas.props("colony", COLONY, "dimension", DIM,
                     "type", Schemas.string(64, "Only buildings whose type id contains this text, e.g. warehouse.")),
                     Schemas.paging()), List.of("colony")), Capability.COLONIES);
 
     public static final ToolDescriptor COLONY_BUILDING = new ToolDescriptor("colony_building",
             "One building of a colony by the position of its hut block: workers, settings, items stored in its "
                     + "racks (only loaded racks), open requests of the building.",
-            ToolDescriptor.schema(Schemas.props("colony", COLONY,
+            ToolDescriptor.schema(Schemas.props("colony", COLONY, "dimension", DIM,
                     "x", Schemas.integer(-Schemas.COORDINATE_LIMIT, Schemas.COORDINATE_LIMIT, "Hut block X."),
                     "y", Schemas.integer(Schemas.MIN_Y, Schemas.MAX_Y, "Hut block Y."),
                     "z", Schemas.integer(-Schemas.COORDINATE_LIMIT, Schemas.COORDINATE_LIMIT, "Hut block Z.")),
@@ -72,7 +74,7 @@ public final class ColoniesTools implements ToolGroup {
             "Requests in the colony's request manager: state, requester (building type and position, or citizen), "
                     + "what is requested, amount and what is missing (the request's stack or description while it "
                     + "is not fulfilled). state: open (default), in_progress, all.",
-            ToolDescriptor.schema(Schemas.merge(Schemas.props("colony", COLONY,
+            ToolDescriptor.schema(Schemas.merge(Schemas.props("colony", COLONY, "dimension", DIM,
                     "state", Schemas.enumOf(List.of("open", "in_progress", "all"),
                             "Which requests. Default open.")), Schemas.paging()), List.of("colony")),
             Capability.COLONIES);
@@ -80,12 +82,12 @@ public final class ColoniesTools implements ToolGroup {
     public static final ToolDescriptor COLONY_WORK_ORDERS = new ToolDescriptor("colony_work_orders",
             "Work orders of a colony (build, upgrade, repair, remove): building, levels, assigned builder, stage "
                     + "and the resources the builder still needs (null with a note if that cannot be read).",
-            ToolDescriptor.schema(Schemas.merge(Schemas.props("colony", COLONY), Schemas.paging()),
+            ToolDescriptor.schema(Schemas.merge(Schemas.props("colony", COLONY, "dimension", DIM), Schemas.paging()),
                     List.of("colony")), Capability.COLONIES);
 
     public static final ToolDescriptor COLONY_RESEARCH = new ToolDescriptor("colony_research",
             "Finished research (ids, at most " + MAX_INNER + " listed) and running research with progress.",
-            ToolDescriptor.schema(Schemas.props("colony", COLONY), List.of("colony")), Capability.COLONIES);
+            ToolDescriptor.schema(Schemas.props("colony", COLONY, "dimension", DIM), List.of("colony")), Capability.COLONIES);
 
     private final ColonyReader reader;
 
@@ -119,12 +121,12 @@ public final class ColoniesTools implements ToolGroup {
                 default -> throw new IllegalStateException("no handler for tool " + toolName);
             };
         } catch (ColonyNotFoundException e) {
-            throw new ToolNotAvailableException("no colony with id " + e.colonyId() + "; see colony_list");
+            throw new ToolNotAvailableException(e.getMessage() + "; see colony_list");
         }
     }
 
-    private static int colony(ToolArgs args) {
-        return args.requiredInt("colony", 1, Integer.MAX_VALUE);
+    private static ColonyKey colony(ToolArgs args) {
+        return new ColonyKey(args.requiredInt("colony", 1, Integer.MAX_VALUE), args.optionalResourceId("dimension", null));
     }
 
     private Map<String, Object> list(ToolArgs args) {
@@ -164,7 +166,7 @@ public final class ColoniesTools implements ToolGroup {
     }
 
     private Map<String, Object> citizens(ToolArgs args) {
-        int colony = colony(args);
+        ColonyKey colony = colony(args);
         String job = args.optionalString("job", "", 64).strip().toLowerCase(Locale.ROOT);
         Paging paging = args.paging();
         Page<CitizenInfo> page = reader.citizens(colony, job, paging.offset(), paging.limit());
@@ -190,7 +192,7 @@ public final class ColoniesTools implements ToolGroup {
     }
 
     private Map<String, Object> buildings(ToolArgs args) {
-        int colony = colony(args);
+        ColonyKey colony = colony(args);
         String type = args.optionalString("type", "", 64).strip().toLowerCase(Locale.ROOT);
         Paging paging = args.paging();
         Page<BuildingInfo> page = reader.buildings(colony, type, paging.offset(), paging.limit());
@@ -202,12 +204,12 @@ public final class ColoniesTools implements ToolGroup {
     }
 
     private Map<String, Object> building(ToolArgs args) {
-        int colony = colony(args);
+        ColonyKey colony = colony(args);
         int x = args.requiredInt("x", -Schemas.COORDINATE_LIMIT, Schemas.COORDINATE_LIMIT);
         int y = args.requiredInt("y", Schemas.MIN_Y, Schemas.MAX_Y);
         int z = args.requiredInt("z", -Schemas.COORDINATE_LIMIT, Schemas.COORDINATE_LIMIT);
         BuildingDetail d = reader.building(colony, x, y, z).orElseThrow(() -> new ToolNotAvailableException(
-                "colony " + colony + " has no building with its hut at " + x + " " + y + " " + z
+                "colony " + colony.id() + " has no building with its hut at " + x + " " + y + " " + z
                         + "; see colony_buildings"));
         Map<String, Object> out = building(d.info());
         if (d.settings() == null) {
@@ -233,7 +235,7 @@ public final class ColoniesTools implements ToolGroup {
     }
 
     private Map<String, Object> requests(ToolArgs args) {
-        int colony = colony(args);
+        ColonyKey colony = colony(args);
         String state = args.optionalString("state", "open", 16);
         Phase wanted = switch (state) {
             case "open" -> Phase.OPEN;
@@ -254,7 +256,7 @@ public final class ColoniesTools implements ToolGroup {
     }
 
     private Map<String, Object> workOrders(ToolArgs args) {
-        int colony = colony(args);
+        ColonyKey colony = colony(args);
         Paging paging = args.paging();
         Page<WorkOrderInfo> page = Page.of(reader.workOrders(colony), paging.offset(), paging.limit());
         List<Map<String, Object>> items = new ArrayList<>();
