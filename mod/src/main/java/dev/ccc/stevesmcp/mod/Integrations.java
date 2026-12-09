@@ -19,6 +19,15 @@ public final class Integrations {
      * {@link Integration}; the supplier keeps the integration class from being instantiated before its mod check.
      */
     public static final List<Supplier<Integration>> ALL = List.of(
+            dev.ccc.stevesmcp.mod.integration.ae2.Ae2Integration::new,
+            dev.ccc.stevesmcp.mod.integration.containers.BackpacksIntegration::new,
+            dev.ccc.stevesmcp.mod.integration.colonies.ColoniesIntegration::new,
+            dev.ccc.stevesmcp.mod.integration.containers.ContainersIntegration::new,
+            dev.ccc.stevesmcp.mod.integration.ftb.FtbChunksIntegration::new,
+            dev.ccc.stevesmcp.mod.integration.ftb.FtbQuestsIntegration::new,
+            dev.ccc.stevesmcp.mod.integration.ftb.FtbTeamsIntegration::new,
+            dev.ccc.stevesmcp.mod.integration.mekanism.MekanismIntegration::new,
+            dev.ccc.stevesmcp.mod.integration.refinedstorage.RefinedStorageIntegration::new,
             ServerIntegration::new,
             dev.ccc.stevesmcp.mod.integration.world.WorldIntegration::new
     );
