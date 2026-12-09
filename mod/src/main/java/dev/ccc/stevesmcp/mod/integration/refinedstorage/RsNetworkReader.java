@@ -67,7 +67,7 @@ public final class RsNetworkReader implements RsReader {
     }
 
     /** Null when there is no RS block at the position or its node has no network yet. Caller checked loading. */
-    private @Nullable Network network(BlockPosition pos) {
+    public @Nullable Network network(BlockPosition pos) {
         ServerLevel level = level(pos);
         NetworkNodeContainerProvider provider = level.getCapability(
                 RefinedStorageNeoForgeApi.INSTANCE.getNetworkNodeContainerProviderCapability(),
