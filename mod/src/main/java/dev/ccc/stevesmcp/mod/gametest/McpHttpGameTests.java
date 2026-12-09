@@ -59,19 +59,43 @@ public final class McpHttpGameTests {
                 throw new IllegalStateException(e);
             }
         });
-        helper.succeedWhen(() -> {
-            // Not done yet: the assertion fails, succeedWhen tries again next tick.
-            helper.assertTrue(done.isDone(), "waiting for the HTTP exchange");
-            closeQuietly(service);
-            helper.assertTrue(!done.isCompletedExceptionally(), "the HTTP exchange failed");
-            String[] answers = done.join();
-            helper.assertTrue(answers[0].equals("tools/list-ok"), "tools/list lacks server_info or list_mods: "
-                    + answers[0]);
-            helper.assertTrue(answers[1].contains("minecraft_version") && answers[1].contains("1.21.1"),
-                    "server_info did not report 1.21.1: " + answers[1]);
-            helper.assertTrue(answers[2].contains("stevesmcp"), "list_mods does not include stevesmcp: "
-                    + answers[2]);
-        });
+        poll(helper, service, done, 0);
+    }
+
+    /**
+     * Checks the HTTP exchange once per tick with runAfterDelay. (succeedWhen gave up after a few ticks on 1.21.1
+     * while the first HTTP call was still warming up, so the waiting is done explicitly here.)
+     */
+    private static void poll(GameTestHelper helper, McpService service, CompletableFuture<String[]> done, int ticks) {
+        if (!done.isDone()) {
+            if (ticks >= 500) {
+                closeQuietly(service);
+                helper.fail("no HTTP answer after " + ticks + " ticks");
+                return;
+            }
+            helper.runAfterDelay(1, () -> poll(helper, service, done, ticks + 1));
+            return;
+        }
+        closeQuietly(service);
+        if (done.isCompletedExceptionally()) {
+            String cause;
+            try {
+                done.join();
+                cause = "?";
+            } catch (Exception e) {
+                cause = String.valueOf(e.getCause() != null ? e.getCause() : e);
+            }
+            helper.fail("the HTTP exchange failed: " + cause);
+            return;
+        }
+        String[] answers = done.join();
+        helper.assertTrue(answers[0].equals("tools/list-ok"), "tools/list lacks server_info or list_mods: "
+                + answers[0]);
+        helper.assertTrue(answers[1].contains("minecraft_version") && answers[1].contains("1.21.1"),
+                "server_info did not report 1.21.1: " + answers[1]);
+        helper.assertTrue(answers[2].contains("stevesmcp"), "list_mods does not include stevesmcp: "
+                + answers[2]);
+        helper.succeed();
     }
 
     private static void closeQuietly(McpService service) {
