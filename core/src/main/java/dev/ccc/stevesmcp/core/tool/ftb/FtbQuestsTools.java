@@ -27,6 +27,8 @@ public final class FtbQuestsTools implements ToolGroup {
     /** Most open quests listed per chapter. */
     public static final int MAX_OPEN_PER_CHAPTER = 20;
 
+    private static final int DEFAULT_CHAPTER_LIMIT = 10;
+    private static final int DEFAULT_OPEN_PER_CHAPTER = 5;
     private static final Pattern HEX_ID = Pattern.compile("#?[0-9A-Fa-f]{16}");
 
     public static final ToolDescriptor QUEST_PROGRESS = new ToolDescriptor("ftb_quest_progress",

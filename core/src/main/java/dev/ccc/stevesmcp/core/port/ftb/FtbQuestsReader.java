@@ -16,10 +16,12 @@ public interface FtbQuestsReader extends FtbTeamResolver {
      *
      * @param teamId         team uuid; a team without progress data counts as 0%
      * @param chapterQuery   null, a 16-digit hex chapter id, or text in the chapter title (ignoring case)
-     * @param maxOpenPerChapter cap of the open quests listed per chapter
+     * @param maxOpenPerChapter cap of the open quests listed per chapter (0 for totals only)
+     * @param onlyAvailable whether to exclude dependency-locked quests from the open list and its count
      * @throws dev.ccc.stevesmcp.core.tool.ToolNotAvailableException when the chapter query matches nothing
      */
-    ProgressReport progress(String teamId, String chapterQuery, int offset, int limit, int maxOpenPerChapter);
+    ProgressReport progress(String teamId, String chapterQuery, int offset, int limit, int maxOpenPerChapter,
+                            boolean onlyAvailable);
 
     /** Quests whose id equals the hex id; empty when there is none. */
     Optional<QuestDetail> questById(String hexId);
@@ -31,7 +33,7 @@ public interface FtbQuestsReader extends FtbTeamResolver {
     }
 
     /**
-     * @param available all dependencies are done
+     * @param available the quest's FTB dependency requirement is met
      */
     record OpenQuest(String id, String title, boolean available, boolean started) {
     }
@@ -39,7 +41,7 @@ public interface FtbQuestsReader extends FtbTeamResolver {
     /**
      * @param openQuests the first open quests of the chapter, capped; {@code openTotal} is the real count
      */
-    record ChapterProgress(String id, String title, int completed, int total, int percent, int openTotal,
+    record ChapterProgress(String id, String title, int completed, int total, int optionalTotal, int openTotal,
                            List<OpenQuest> openQuests) {
 
         public ChapterProgress {

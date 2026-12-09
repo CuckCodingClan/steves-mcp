@@ -1,5 +1,6 @@
 package dev.ccc.stevesmcp.core.port.ftb;
 
+import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import java.util.List;
 import java.util.Optional;
 
@@ -12,6 +13,9 @@ public interface FtbChunksReader extends FtbTeamResolver {
      * @throws dev.ccc.stevesmcp.core.tool.ToolNotAvailableException for a dimension the server does not have
      */
     ChunkClaim claimAt(String dimension, int chunkX, int chunkZ);
+
+    /** Current block position of a player by name or UUID, only if online. */
+    Optional<BlockPosition> onlinePlayerPosition(String player);
 
     /** Claims of a team (by uuid); empty when the team does not exist. */
     Optional<TeamClaims> teamClaims(String teamId);

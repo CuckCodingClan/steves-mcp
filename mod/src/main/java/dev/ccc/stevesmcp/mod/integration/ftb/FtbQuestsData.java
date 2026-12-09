@@ -61,7 +61,8 @@ final class FtbQuestsData implements FtbQuestsReader {
     }
 
     @Override
-    public ProgressReport progress(String teamId, String chapterQuery, int offset, int limit, int maxOpenPerChapter) {
+    public ProgressReport progress(String teamId, String chapterQuery, int offset, int limit, int maxOpenPerChapter,
+                                   boolean onlyAvailable) {
         ServerQuestFile file = file();
         UUID id = FtbTeamLookup.parseUuid(teamId);
         TeamData td = id == null ? null : file.getNullableTeamData(id);
