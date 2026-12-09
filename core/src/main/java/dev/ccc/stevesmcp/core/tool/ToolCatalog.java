@@ -37,6 +37,12 @@ public final class ToolCatalog {
                 }
             }
         }
+        List<String> unknown = disabledTools.stream().filter(name -> !seen.containsKey(name)).sorted().toList();
+        if (!unknown.isEmpty()) {
+            System.getLogger(ToolCatalog.class.getName()).log(System.Logger.Level.WARNING,
+                    "Unknown disabledTools entries (typos or inactive integrations): {0}. Available names: {1}",
+                    unknown, seen.keySet().stream().sorted().toList());
+        }
         return new ToolCatalog(tools, owners);
     }
 

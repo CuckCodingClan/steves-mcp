@@ -27,9 +27,16 @@ public final class McpService implements AutoCloseable {
     /** @throws dev.ccc.stevesmcp.core.config.ConfigException if the config is invalid */
     public static McpService start(Path configDir, Path logsDir, List<ToolGroup> groups, GameThread gameThread,
                                    String modVersion) throws Exception {
-        ConfigLoader.Loaded loaded = ConfigLoader.load(configDir.resolve("stevesmcp"));
-        return start(loaded.config(), loaded.token(), new JsonlAuditLog(logsDir.resolve("stevesmcp-audit.jsonl")),
+        Path dir = configDir.resolve("stevesmcp");
+        return start(ConfigLoader.loadConfig(dir.resolve(ConfigLoader.CONFIG_FILE)), dir, logsDir,
                 groups, gameThread, modVersion);
+    }
+
+    /** Starts with already loaded config, so the mod can decide whether to start before loading the token. */
+    public static McpService start(McpConfig config, Path configDir, Path logsDir, List<ToolGroup> groups,
+                                   GameThread gameThread, String modVersion) throws Exception {
+        return start(config, ConfigLoader.loadToken(configDir.resolve(ConfigLoader.TOKEN_FILE)),
+                new JsonlAuditLog(logsDir.resolve("stevesmcp-audit.jsonl")), groups, gameThread, modVersion);
     }
 
     /** Starts with explicit settings (tests, ephemeral port). */

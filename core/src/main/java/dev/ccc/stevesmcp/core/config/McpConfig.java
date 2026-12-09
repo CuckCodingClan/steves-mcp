@@ -12,7 +12,18 @@ public record McpConfig(
         List<String> allowedOrigins,
         int callTimeoutMs,
         int maxConcurrentCalls,
-        List<String> disabledTools) {
+        List<String> disabledTools,
+        List<String> allowedHosts,
+        boolean enableInSingleplayer) {
+
+    public McpConfig(String bind, int port, String path, List<String> allowedOrigins, int callTimeoutMs,
+                     int maxConcurrentCalls, List<String> disabledTools) {
+        this(bind, port, path, allowedOrigins, callTimeoutMs, maxConcurrentCalls, disabledTools, List.of(), false);
+    }
+
+    public boolean shouldStart(boolean dedicatedServer) {
+        return dedicatedServer || enableInSingleplayer;
+    }
 
     public static final String DEFAULT_BIND = "127.0.0.1";
     public static final int DEFAULT_PORT = 25599;
@@ -43,6 +54,7 @@ public record McpConfig(
                     + ": " + maxConcurrentCalls);
         }
         disabledTools = copyStrings(disabledTools, "disabledTools");
+        allowedHosts = copyStrings(allowedHosts, "allowedHosts");
     }
 
     public static McpConfig defaults() {
@@ -68,6 +80,6 @@ public record McpConfig(
                 throw new ConfigException(name + " must contain only non-empty strings");
             }
         }
-        return List.copyOf(values);
+        return values.stream().map(String::strip).toList();
     }
 }

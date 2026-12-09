@@ -3,6 +3,8 @@ package dev.ccc.stevesmcp.mod;
 import com.mojang.logging.LogUtils;
 import dev.ccc.stevesmcp.core.McpService;
 import dev.ccc.stevesmcp.core.McpVersion;
+import dev.ccc.stevesmcp.core.config.ConfigLoader;
+import dev.ccc.stevesmcp.core.config.McpConfig;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLPaths;
@@ -34,7 +36,12 @@ public final class StevesMcpMod {
     private synchronized void start(MinecraftServer server) {
         stop();
         try {
-            service = McpService.start(FMLPaths.CONFIGDIR.get(), FMLPaths.GAMEDIR.get().resolve("logs"),
+            var configDir = FMLPaths.CONFIGDIR.get().resolve(MOD_ID);
+            McpConfig config = ConfigLoader.loadConfig(configDir.resolve(ConfigLoader.CONFIG_FILE));
+            if (!config.shouldStart(server.isDedicatedServer())) {
+                return;
+            }
+            service = McpService.start(config, configDir, FMLPaths.GAMEDIR.get().resolve("logs"),
                     Integrations.createAll(server),
                     new NeoForgeGameThread(server), McpVersion.current());
         } catch (Exception | LinkageError e) {

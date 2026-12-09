@@ -65,6 +65,23 @@ class ConfigLoaderTest {
         assertBad("");
     }
 
+    @Test
+    void networkAndSingleplayerSettingsAreOptIn() throws IOException {
+        Path file = dir.resolve("stevesmcp.json");
+        McpConfig defaults = ConfigLoader.loadConfig(file);
+        assertEquals(List.of(), defaults.allowedHosts());
+        assertEquals(false, defaults.shouldStart(false));
+        assertEquals(true, defaults.shouldStart(true));
+        Files.writeString(file, """
+                {"allowedHosts":[" mcp.example:443 "], "enableInSingleplayer":true, "disabledTools":[" list_mods "]}
+                """);
+        McpConfig config = ConfigLoader.loadConfig(file);
+        assertEquals(List.of("mcp.example:443"), config.allowedHosts());
+        assertEquals(List.of("list_mods"), config.disabledTools());
+        assertEquals(true, config.shouldStart(false));
+        assertBad("{\"enableInSingleplayer\": \"true\"}");
+    }
+
     private void assertBad(String content) throws IOException {
         Path file = dir.resolve("bad.json");
         Files.writeString(file, content);

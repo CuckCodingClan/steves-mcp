@@ -33,7 +33,7 @@ public final class ConfigLoader {
     private static final TypeRef<Map<String, Object>> OBJECT = new TypeRef<>() {
     };
     private static final Set<String> KEYS = Set.of("bind", "port", "path", "allowedOrigins", "callTimeoutMs",
-            "maxConcurrentCalls", "disabledTools");
+            "maxConcurrentCalls", "disabledTools", "allowedHosts", "enableInSingleplayer");
 
     private ConfigLoader() {
     }
@@ -79,7 +79,9 @@ public final class ConfigLoader {
                 strings(parsed, "allowedOrigins", d.allowedOrigins()),
                 integer(parsed, "callTimeoutMs", d.callTimeoutMs()),
                 integer(parsed, "maxConcurrentCalls", d.maxConcurrentCalls()),
-                strings(parsed, "disabledTools", d.disabledTools()));
+                strings(parsed, "disabledTools", d.disabledTools()),
+                strings(parsed, "allowedHosts", d.allowedHosts()),
+                bool(parsed, "enableInSingleplayer", d.enableInSingleplayer()));
     }
 
     /** Reads the token file, or creates it with a fresh random token. The token is never logged. */
@@ -112,6 +114,8 @@ public final class ConfigLoader {
         values.put("port", c.port());
         values.put("path", c.path());
         values.put("allowedOrigins", c.allowedOrigins());
+        values.put("allowedHosts", c.allowedHosts());
+        values.put("enableInSingleplayer", c.enableInSingleplayer());
         values.put("callTimeoutMs", c.callTimeoutMs());
         values.put("maxConcurrentCalls", c.maxConcurrentCalls());
         values.put("disabledTools", c.disabledTools());
@@ -123,6 +127,16 @@ public final class ConfigLoader {
                     .append(++i < values.size() ? ",\n" : "\n");
         }
         return out.append("}\n").toString();
+    }
+
+    private static boolean bool(Map<String, Object> map, String key, boolean fallback) {
+        if (!map.containsKey(key)) {
+            return fallback;
+        }
+        if (!(map.get(key) instanceof Boolean value)) {
+            throw new ConfigException(key + " must be a boolean");
+        }
+        return value;
     }
 
     private static String string(Map<String, Object> map, String key, String fallback) {
