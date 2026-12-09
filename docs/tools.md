@@ -52,15 +52,25 @@ handler and are counted once. Not done: Mekanism bins' locked-but-empty item, Fu
 ## Applied Energistics 2 (`ae2`)
 
 A network is addressed by the position of any block that belongs to it (controller, drive, cable,
-terminal, interface).
+terminal, interface). A position in an unloaded chunk answers `loaded: false`. A position that is not an AE2 block,
+or an empty grid, is an error (`ToolNotAvailable`). `ae2_network_info` still answers for an unpowered or booting
+network (`powered`, `booting` say so); the tools that read storage, patterns or CPUs fail with a clear message then.
+
+Amounts are `long`. Items are counted in items, fluids in **mB** (as AE2 stores them), other key types raw
+(`unit` says `items`, `mB` or `raw`). `kind` is `item`, `fluid`, `chemical` (key type id contains `chemical`, for
+example Applied Mekanistics) or `other`; `key_type` is the AE2 key type id (`ae2:i`, `ae2:f`, ...). Stacks with
+different components (NBT, custom names) are separate entries (`has_components`); such entries and CPU names are
+player-written and the answer is marked `untrusted`.
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `ae2_network_info` | position | online/powered, channels used, energy stored and usage, number of drives and cells, item and fluid storage bytes used/total |
-| `ae2_list_items` | position, optional `search`, `kind` (`item`, `fluid`, `chemical`), `sort` (`count`, `name`), `offset`, `limit` | stored stacks with counts and whether they are craftable |
-| `ae2_get_item` | position, `item` | stored amount, craftable, number of patterns for it |
-| `ae2_list_craftables` | position, optional `search`, `offset`, `limit` | everything the network can craft |
-| `ae2_crafting_jobs` | position | running jobs: output, amount, progress, CPU, elapsed time; CPUs and their state |
+| `ae2_network_info` | position | `online` (powered and not booting), `powered`, `booting`, `controller_state`, `channel_mode`, `channels_used` (no grid-wide maximum exists in the API), `energy` (stored/max in AE and FE, idle/average usage and injection in AE per tick), `drives`, `cells`, `stored_key_types`, and `item_storage`, `fluid_storage`, `other_storage` each with `cells`, `total_bytes`, `used_bytes` (null when AE2 internals cannot be read), `cells_without_byte_info` (creative and third-party cells) |
+| `ae2_list_items` | position, optional `search` (registry id only, not display names), `kind`, `sort` (`count` default, highest first, or `name` = id order), `craftable` (only craftable), `offset`, `limit` | paged stacks: `kind`, `key_type`, `item`, `count`, `unit`, `name`, `has_components`, `craftable` |
+| `ae2_get_item` | position, `item` (registry id), optional `kind` (default `item`) | `count` summed over all variants, `variants`, `craftable`, `patterns` (number of patterns producing it), `name` |
+| `ae2_list_craftables` | position, optional `search` (registry id), `kind`, `offset`, `limit` | paged keys the network has a pattern for, sorted by id, with `patterns` |
+| `ae2_crafting_jobs` | position | `cpus` (index, name, busy, storage bytes, co-processors, selection mode, has_job) and `jobs` (CPU, output, amount, total items, progress items and percent, elapsed seconds); CPUs without power are not listed by AE2 |
+
+Not done: searching display names, and per-item NBT detail. `used_bytes` reads AE2's internal `BasicCellInventory`.
 
 ## Refined Storage 2 (`refinedstorage`)
 

@@ -24,6 +24,13 @@ versionRange = "${minecraft_range}"
 ordering = "NONE"
 side = "BOTH"
 
+[[dependencies.stevesmcp]]
+modId = "ae2"
+type = "optional"
+versionRange = "[19.2,)"
+ordering = "NONE"
+side = "BOTH"
+
 # Optional integrations: add one block per mod here, in the same order as mod/.../Integrations.java.
 # Optional means the game starts without it; the integration then switches itself off.
 #
