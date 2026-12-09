@@ -214,8 +214,8 @@ class RsToolsTest {
         assertEquals(3, all.get("total"));
         assertEquals("minecraft:chest", items(all).get(0).get("id"));
         assertEquals(true, all.get("has_more"));
-        Map<String, Object> found = call(f, RsTools.LIST_CRAFTABLES, "search", "st");
-        assertEquals(2, items(found).size());
+        Map<String, Object> found = call(f, RsTools.LIST_CRAFTABLES, "search", "sto");
+        assertEquals(1, items(found).size());
     }
 
     @Test

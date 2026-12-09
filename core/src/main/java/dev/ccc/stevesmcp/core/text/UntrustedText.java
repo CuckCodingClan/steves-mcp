@@ -29,6 +29,6 @@ public final class UntrustedText {
             out.appendCodePoint(control ? ' ' : cp);
             count++;
         }
-        return i < text.length() ? out + "..." : out.toString();
+        return i < text.length() ? out.toString().strip() + "..." : out.toString().strip();
     }
 }
