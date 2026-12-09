@@ -21,8 +21,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * {@code ftb_list_teams} and {@code ftb_team}, and {@code ftb_claim_at} on an unclaimed chunk says so. Every test
  * passes at once when its mod is not loaded; FTB classes are only touched from {@link FtbTestScenes}.
  *
- * <p>Teams, claims and quest progress of real players need a login (PLAYER_JOIN), which a GameTest cannot fire,
- * and ftb_claim_at on a claimed chunk and the quest tools are not covered here (quests: unit tests with a fake reader).
+ * Claims and quest progress use server-team fixtures rather than a real player login. The fixtures
+ * are created only in the temporary GameTest world.
  */
 @GameTestHolder(StevesMcpMod.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -49,21 +49,43 @@ public final class FtbGameTests {
         FtbTestScenes.unclaimedChunk(helper);
     }
 
-    /** Holds every reference to FTB classes; only loaded after the {@code ModList} checks above. */
-    private static final class FtbTestScenes {
+    @GameTest(template = "empty")
+    public static void ftbTeamClaimsPaginatesRealClaims(GameTestHelper helper) {
+        if (!ModList.get().isLoaded("ftbchunks")) {
+            helper.succeed();
+            return;
+        }
+        FtbTestScenes.realClaims(helper);
+    }
+
+    @GameTest(template = "empty")
+    public static void ftbQuestProgressCountsOptionalAndFiltersLocked(GameTestHelper helper) {
+        if (!ModList.get().isLoaded("ftbquests")) {
+            helper.succeed();
+            return;
+        }
+        FtbQuestTestScene.progress(helper);
+    }
+
+    /** Holds the Teams and Chunks references behind the {@code ModList} checks above. */
+    static final class FtbTestScenes {
+
+        static dev.ftb.mods.ftbteams.api.Team createServerTeam(GameTestHelper helper) {
+            var server = helper.getLevel().getServer();
+            String name = "McpTest" + Long.toHexString(System.nanoTime());
+            try {
+                // Creating a team is a write; it is allowed in test code only.
+                return dev.ftb.mods.ftbteams.api.FTBTeamsAPI.api().getManager()
+                        .createServerTeam(server.createCommandSourceStack(), name, "test", null);
+            } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+                throw new IllegalStateException("could not create the server team", e);
+            }
+        }
 
         static void serverTeamIsListed(GameTestHelper helper) {
             var server = helper.getLevel().getServer();
-            String name = "McpTest" + Long.toHexString(System.nanoTime());
-            dev.ftb.mods.ftbteams.api.Team team;
-            try {
-                // Creating a team is a write; it is allowed in test code only. There is no API to delete it.
-                team = dev.ftb.mods.ftbteams.api.FTBTeamsAPI.api().getManager()
-                        .createServerTeam(server.createCommandSourceStack(), name, "test", null);
-            } catch (Exception e) {
-                helper.fail("could not create the server team: " + e);
-                return;
-            }
+            var team = createServerTeam(helper);
+            var name = team.getProperty(dev.ftb.mods.ftbteams.api.property.TeamProperties.DISPLAY_NAME);
             ToolGroup group = new FtbTeamsIntegration().create(server);
             Map<String, Object> list = call(group, FtbTeamsTools.LIST_TEAMS, Map.of("search", name));
             List<?> items = (List<?>) list.get("items");
@@ -85,6 +107,40 @@ public final class FtbGameTests {
                     Map.of("x", 16_000_000, "y", 64, "z", 16_000_000));
             helper.assertTrue(Boolean.FALSE.equals(out.get("claimed")), "expected claimed:false, got " + out);
             helper.assertTrue(Boolean.FALSE.equals(out.get("force_loaded")), "expected force_loaded:false: " + out);
+            helper.succeed();
+        }
+
+        static void realClaims(GameTestHelper helper) {
+            var server = helper.getLevel().getServer();
+            var source = server.createCommandSourceStack();
+            var dimension = helper.getLevel().dimension();
+            var first = new dev.ftb.mods.ftblibrary.math.ChunkDimPos(dimension, -1_000_000, 1_000_000);
+            var second = new dev.ftb.mods.ftblibrary.math.ChunkDimPos(dimension, -999_999, 1_000_000);
+            var manager = dev.ftb.mods.ftbchunks.api.FTBChunksAPI.api().getManager();
+            var data = manager.getOrCreateData(createServerTeam(helper));
+            try {
+                helper.assertTrue(data.claim(source, second, false).isSuccess(), "could not create second test claim");
+                helper.assertTrue(data.claim(source, first, false).isSuccess(), "could not create first test claim");
+                var group = new FtbChunksIntegration().create(server);
+                String id = data.getTeam().getId().toString();
+                Map<String, Object> summary = call(group, FtbChunksTools.TEAM_CLAIMS, Map.of("team", id));
+                helper.assertTrue(Integer.valueOf(2).equals(summary.get("claimed_total")), "wrong total: " + summary);
+                helper.assertTrue(!summary.containsKey("chunks"), "summary should omit chunk rows");
+                Map<?, ?> dim = (Map<?, ?>) ((List<?>) summary.get("dimensions")).getFirst();
+                Map<?, ?> bounds = (Map<?, ?>) dim.get("bounds");
+                helper.assertTrue(Integer.valueOf(-16_000_000).equals(bounds.get("min_block_x")), "wrong bounds: " + bounds);
+                Map<String, Object> page = call(group, FtbChunksTools.TEAM_CLAIMS,
+                        Map.of("team", id, "detail", true, "limit", 1));
+                Map<?, ?> row = (Map<?, ?>) ((List<?>) page.get("chunks")).getFirst();
+                helper.assertTrue(Boolean.TRUE.equals(page.get("has_more")), "should have another page: " + page);
+                helper.assertTrue(Integer.valueOf(first.x()).equals(row.get("chunk_x")), "wrong first row: " + row);
+                var claim = call(group, FtbChunksTools.CLAIM_AT, Map.of("x", first.x() * 16, "z", first.z() * 16,
+                        "dimension", dimension.location().toString()));
+                helper.assertTrue(id.equals(((Map<?, ?>) claim.get("team")).get("id")), "wrong claim owner: " + claim);
+            } finally {
+                data.unclaim(source, first, false, false);
+                data.unclaim(source, second, false, false);
+            }
             helper.succeed();
         }
 

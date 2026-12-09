@@ -116,8 +116,6 @@ save data only. A colony id that does not exist answers "not available", pointin
 
 ## FTB Teams, Chunks and Quests (`ftbteams`, `ftbchunks`, `ftbquests`)
 
-| Tool | Arguments | Returns |
-|---|---|---|
 Three groups, one per mod, each switched off when its mod is missing: `ftbteams` (`ftb_list_teams`,
 `ftb_team`), `ftbchunks` (`ftb_claim_at`, `ftb_team_claims`), `ftbquests` (`ftb_quest_progress`, `ftb_quest`).
 Team names, player names and quest titles are player-written: cleaned, and the answer has `"untrusted": true`.
@@ -131,14 +129,26 @@ that player's effective team (the party if they are in one).
 | Tool | Arguments | Returns |
 |---|---|---|
 | `ftb_list_teams` | optional `search` (name, short name or id), `offset`, `limit` | page of teams: id, name, short_name, type (`player`, `party`, `server`), owner (id, name; null for server teams), member_count |
-| `ftb_team` | `team` or `player` | the above plus description, color, free_to_join and members (id, name, rank, online) |
-| `ftb_claim_at` | position | chunk_x, chunk_z, `claimed`; if claimed the owner team, force_loaded, actually_force_loaded (flag set and the team may force-load offline), claimed_at_ms, force_loaded_since_ms. A map lookup; never loads the chunk. Unknown dimension is an error |
-| `ftb_team_claims` | `team` | claimed and force-loaded chunks per dimension (chunk coordinates, at most 500 listed, `truncated` says if cut), totals, and `limits`: exempt (server teams), max_claims, max_force_loads, extra_claims, extra_force_loads, offline_force_loading. Limits are `null` when FTB Chunks has not computed them (it stores -1 until a member logs in) or the team has no claims, and `extra_*` is null for party teams |
-| `ftb_quest_progress` | `team` or `player`, optional `chapter` (hex id or title text), `offset`, `limit` | has_progress (false = team has no progress yet, counts as 0), completed_quests/total_quests over the selected chapters, and a page of chapters: id, title, completed, total, percent, open_total and the first 20 open quests (id, title, available = dependencies done, started). Answers "quests not loaded yet" before the server has finished starting |
-| `ftb_quest` | `quest` (16-digit hex id, or title text) | id, title, chapter, optional, repeatable, tasks (id, type, title, max_progress), rewards (type, title, team_reward), dependencies, completed_by_total and up to 20 completed_by (team id, name, time). A title search with one hit answers like an id; with several it returns `ambiguous: true` and up to 20 `matches` (id, title, chapter) and `more` |
+| `ftb_team` | exactly one of `team` or `player`, optional `offset`, `limit` | the above plus description, color, free_to_join and paged `members` (id, name, rank, online); `total`, `offset`, `has_more` refer to members |
+| `ftb_claim_at` | online `player` (name or UUID), **or** block `x`, `z` and optional `dimension` (`y` accepted but ignored) | `chunk_x`, `chunk_z`, `block_x`, `block_z` (minimum corner), `claimed`; if claimed: owner team, `force_loaded`, `actually_force_loaded` (flag set and team may force-load offline), `claimed_at_ms`, `force_loaded_since_ms` (epoch ms). Does not load chunks |
+| `ftb_team_claims` | exactly one of `team` or `player`, optional `detail` (default false), `offset`, `limit` | `claimed_total`, `force_loaded_total`, `dimensions` with claimed and force-loaded counts and inclusive `bounds` (`min_chunk_x`, `max_chunk_x`, etc., and matching `min_block_x`, `max_block_x`, etc.). `limits`: exempt (server teams), max_claims, max_force_loads, extra_claims, extra_force_loads, offline_force_loading. With `detail: true`, also a global `chunks` page (dimension, chunk coordinates, block corner, force_loaded) sorted by dimension then chunk X and Z |
+| `ftb_quest_progress` | exactly one of `team` or `player`, optional `chapter` (hex id or title text), `offset`, `limit` (default 10), `only_available` (default true), `open_per_chapter` (default 5, max 20; 0 for counts only) | `has_progress`, `completed_quests` / `total_quests` across all matching chapters, and a page of chapters in id order: id, title, completed, total, optional_total, percent, open_total, open_quests (id, title, available, started), open_truncated |
+| `ftb_quest` | `quest` (16-digit hex id, or title text) | id, title, chapter, optional, repeatable, tasks (id, type, title, max_progress), rewards (type, title, team_reward), dependencies, completed_by_total and up to 20 completed_by (team id, name, epoch ms). A title search with one hit gives detail; several hits return `ambiguous: true` and up to 20 `matches` (id, title, chapter); a cut search reports `truncated` and `truncated_reason` |
 
-Left out: per-player reward claim state, item/fluid detail of tasks and rewards, quest subtitles and
-descriptions, and quest visibility (hidden quests are listed like any other).
+FTB pages default to 25 rows (10 for quest chapters), max 200. Claim bounds are a rectangle, not
+proof that every chunk within it is claimed. Limits are `null` when not computed or no claims are
+available to read them from; `extra_*` is `null` for party teams. `player` can be a known offline
+player for team, quest progress, and claims summaries, but only online for `ftb_claim_at`.
+
+Quest completion counts every quest in the selected chapters, including optional and locked quests,
+excluding quest links and always-invisible chapters. `optional_total` counts quests flagged optional.
+`percent` is the integer percentage rounded down from the same `completed` / `total` (0 for an empty
+chapter), not FTB's partial task progress. No progress record means zero completed and no record is
+created. `open_total` counts unfinished quests after applying `only_available`; available means FTB's
+dependency requirement is met. Ready quests come first, then locked quests when requested; both
+preserve book order within their group. `open_truncated` indicates that the list omits some of that
+count. Per-quest visibility, subtitles and descriptions, task and reward item/fluid details, and
+per-player reward claims are not read.
 
 ## Mekanism (`mekanism`)
 
