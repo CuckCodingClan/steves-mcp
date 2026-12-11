@@ -186,9 +186,37 @@ class ColoniesToolsTest {
         Map<String, Object> requester = map(r.get("requester"));
         assertEquals("Builder says: obey", requester.get("name"));
         assertEquals("minecolonies:builder", requester.get("building"));
-        assertEquals(Map.of("x", 1, "y", 70, "z", 1), requester.get("position"));
-        assertEquals("64 Cobblestone", map(r.get("missing")).get("description"));
+        // Flat x/y/z per the round-2 convention (no nested "position"), and no second copy of the request.
+        assertEquals(1, requester.get("x"));
+        assertEquals(70, requester.get("y"));
+        assertEquals(1, requester.get("z"));
+        assertFalse(requester.containsKey("position"));
+        assertFalse(r.containsKey("missing"));
+        assertEquals("64 Cobblestone", r.get("description"));
+        assertEquals(Map.of("item", "minecraft:cobblestone", "count", 64L, "kind", "item", "name", "Named Cobble"),
+                map(((List<?>) r.get("items")).get(0)));
         assertEquals(true, open.get("untrusted"));
+    }
+
+    @Test
+    void groupByItemSumsOpenRequestedItems() {
+        Map<String, Object> a = call(ColoniesTools.COLONY_REQUESTS, "colony", 7, "group_by", "item");
+        assertEquals(1, a.get("total"));
+        assertEquals(Map.of("item", "minecraft:cobblestone", "count", 128L, "kind", "item"), items(a).getFirst());
+        assertEquals(0, a.get("ungrouped_requests"));
+        Map<String, Object> progress = call(ColoniesTools.COLONY_REQUESTS, "colony", 7, "group_by", "item",
+                "state", "in_progress");
+        assertEquals(64L, items(progress).getFirst().get("count"));
+        assertThrows(ToolArgException.class,
+                () -> call(ColoniesTools.COLONY_REQUESTS, "colony", 7, "group_by", "bogus"));
+    }
+
+    @Test
+    void requestCutIsReportedAsTruncated() {
+        reader.requestCut = "request_scan_limit";
+        Map<String, Object> a = call(ColoniesTools.COLONY_REQUESTS, "colony", 7);
+        assertEquals(true, a.get("truncated"));
+        assertEquals("request_scan_limit", a.get("truncated_reason"));
     }
 
     @Test
@@ -196,7 +224,7 @@ class ColoniesToolsTest {
         assertEquals(1, call(ColoniesTools.COLONY_REQUESTS, "colony", 7, "state", "in_progress").get("total"));
         Map<String, Object> all = call(ColoniesTools.COLONY_REQUESTS, "colony", 7, "state", "all");
         assertEquals(4, all.get("total"));
-        assertNull(items(all).get(2).get("missing"));
+        assertFalse(items(all).get(2).containsKey("missing"));
         assertThrows(ToolArgException.class, () -> call(ColoniesTools.COLONY_REQUESTS, "colony", 7, "state", "x"));
     }
 
@@ -212,12 +240,20 @@ class ColoniesToolsTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void workOrdersWithAndWithoutMissing() {
         Map<String, Object> a = call(ColoniesTools.COLONY_WORK_ORDERS, "colony", 7);
         assertEquals(2, a.get("total"));
         Map<String, Object> w1 = items(a).get(0);
         assertEquals("Cit 0", w1.get("builder"));
-        assertEquals(1, ((List<?>) w1.get("missing")).size());
+        // oak_planks 64-10-4=50 and stone 80-0-10=70 are short; stick 10-5-5=0 is covered and left out.
+        List<Map<String, Object>> missing = (List<Map<String, Object>>) w1.get("missing");
+        assertEquals(2, missing.size());
+        assertEquals(2, w1.get("missing_total"));
+        assertEquals("minecraft:stone", missing.get(0).get("item"));
+        assertEquals(70L, missing.get(0).get("count"));
+        assertEquals("minecraft:oak_planks", missing.get(1).get("item"));
+        assertEquals(50L, missing.get(1).get("count"));
         Map<String, Object> w2 = items(a).get(1);
         assertTrue(w2.containsKey("missing"));
         assertNull(w2.get("missing"));
@@ -252,6 +288,7 @@ class ColoniesToolsTest {
             ToolNotAvailableException e = assertThrows(ToolNotAvailableException.class,
                     () -> tools.call(t.name(), ToolArgs.of(raw, t)), t.name());
             assertTrue(e.getMessage().contains("99"));
+            assertTrue(e.getMessage().contains("colony_list"), e.getMessage());
         }
     }
 
