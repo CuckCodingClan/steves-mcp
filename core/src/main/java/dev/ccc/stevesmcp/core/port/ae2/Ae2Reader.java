@@ -27,14 +27,14 @@ public interface Ae2Reader {
 
     NetworkInfo networkInfo(BlockPosition pos);
 
-    /** Every stored key, in no particular order. The suppliers are only called for keys that are shown. */
-    List<StoredKey> storedKeys(BlockPosition pos);
+    /** Lazy server-thread traversal, in no particular order. */
+    Iterable<StoredKey> storedKeys(BlockPosition pos);
 
     /** Stored amount of every key with this id and kind, summed over variants (different components). */
     KeyInfo keyInfo(BlockPosition pos, String kind, String id);
 
-    /** Everything the network has a pattern for, in no particular order. */
-    List<CraftableKey> craftables(BlockPosition pos);
+    /** Lazy traversal of pattern outputs, in no particular order. */
+    Iterable<CraftableKey> craftables(BlockPosition pos);
 
     CraftingOverview crafting(BlockPosition pos);
 
@@ -42,11 +42,19 @@ public interface Ae2Reader {
      * One stored key. {@code amount} is in the unit AE2 stores: item count, fluid in mB, other types raw.
      */
     record StoredKey(String kind, String keyType, String id, long amount, boolean hasComponents,
-                     Supplier<String> displayName, BooleanSupplier craftable) {
+                     Supplier<String> displayName, BooleanSupplier craftable, int variant) {
+        public StoredKey(String kind, String keyType, String id, long amount, boolean hasComponents,
+                         Supplier<String> displayName, BooleanSupplier craftable) {
+            this(kind, keyType, id, amount, hasComponents, displayName, craftable, 0);
+        }
     }
 
     record CraftableKey(String kind, String keyType, String id, Supplier<String> displayName,
-                        IntSupplier patternCount) {
+                        IntSupplier patternCount, int variant) {
+        public CraftableKey(String kind, String keyType, String id, Supplier<String> displayName,
+                            IntSupplier patternCount) {
+            this(kind, keyType, id, displayName, patternCount, 0);
+        }
     }
 
     record KeyInfo(String kind, String id, long amount, int variants, boolean craftable, int patternCount,

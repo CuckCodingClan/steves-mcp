@@ -143,6 +143,27 @@ final class Ae2Scene {
         });
     }
 
+    static void quartzFiberUsesCableGrid(GameTestHelper helper) {
+        build(helper);
+        helper.setBlock(CELL, AEBlocks.DRIVE.block());
+        helper.setBlock(DRIVE.relative(Direction.EAST), AEBlocks.CREATIVE_ENERGY_CELL.block());
+        PartHelper.setPart(helper.getLevel(), helper.absolutePos(CABLE), Direction.DOWN, null,
+                AEParts.QUARTZ_FIBER.get());
+        ToolGroup group = group(helper);
+        helper.succeedWhen(() -> {
+            DriveBlockEntity inner = helper.getBlockEntity(DRIVE);
+            DriveBlockEntity outer = helper.getBlockEntity(CELL);
+            IGrid own = inner.getMainNode().getGrid();
+            IGrid neighbour = outer.getMainNode().getGrid();
+            helper.assertTrue(own != null && neighbour != null && own != neighbour, "expected two grids");
+            var host = appeng.api.networking.GridHelper.getNodeHost(helper.getLevel(), helper.absolutePos(CABLE));
+            helper.assertTrue(host != null && host.getGridNode(Direction.DOWN) != null
+                    && host.getGridNode(Direction.DOWN).getGrid() == neighbour, "fiber did not expose outer grid");
+            var result = call(helper, group, CABLE, "ae2_network_info", Map.of());
+            helper.assertTrue(Integer.valueOf(1).equals(result.get("cells")), "should see inner grid: " + result);
+        });
+    }
+
     static void noNetwork(GameTestHelper helper) {
         ToolGroup group = group(helper);
         try {

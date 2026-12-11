@@ -99,9 +99,9 @@ class RsToolsTest {
         assertEquals(true, out.get("online"));
         Map<String, Object> energy = (Map<String, Object>) out.get("energy");
         assertEquals(false, energy.get("infinite"));
-        assertEquals(500L, energy.get("stored"));
-        assertEquals(1000L, energy.get("capacity"));
-        assertEquals(7L, energy.get("usage_per_tick"));
+        assertEquals(500L, energy.get("stored_fe"));
+        assertEquals(1000L, energy.get("capacity_fe"));
+        assertEquals(7L, energy.get("usage_fe_per_tick"));
         Map<String, Object> fluids = (Map<String, Object>) out.get("fluid_storage");
         assertEquals(true, fluids.get("unlimited"));
         assertNull(fluids.get("total"));
@@ -116,7 +116,8 @@ class RsToolsTest {
         f.infinite = true;
         Map<String, Object> energy = (Map<String, Object>) call(f, RsTools.NETWORK_INFO).get("energy");
         assertEquals(true, energy.get("infinite"));
-        assertTrue(!energy.containsKey("stored"));
+        assertTrue(energy.containsKey("stored_fe"));
+        assertNull(energy.get("stored_fe"));
     }
 
     @Test
@@ -151,8 +152,8 @@ class RsToolsTest {
         Map<String, Object> out = call(f, RsTools.LIST_ITEMS, "limit", 2);
         assertEquals(3, out.get("total"));
         assertEquals(true, out.get("has_more"));
-        assertEquals("minecraft:stone", items(out).get(0).get("id"));
-        assertEquals(5_000_000_000L, items(out).get(0).get("amount"));
+        assertEquals("minecraft:stone", items(out).get(0).get("item"));
+        assertEquals(5_000_000_000L, items(out).get(0).get("count"));
         assertEquals("fluid", items(out).get(1).get("kind"));
         Map<String, Object> second = call(f, RsTools.LIST_ITEMS, "limit", 2, "offset", 2);
         assertEquals(1, items(second).size());
@@ -168,7 +169,7 @@ class RsToolsTest {
         assertEquals(1, items(call(f, RsTools.LIST_ITEMS, "search", "STONE")).size());
         assertEquals(1, items(call(f, RsTools.LIST_ITEMS, "kind", "fluid")).size());
         assertEquals("minecraft:dirt", items(call(f, RsTools.LIST_ITEMS, "kind", "item", "sort", "name"))
-                .get(0).get("id"));
+                .get(0).get("item"));
         assertThrows(ToolArgException.class, () -> call(f, RsTools.LIST_ITEMS, "sort", "bogus"));
         assertThrows(ToolArgException.class, () -> call(f, RsTools.LIST_ITEMS, "kind", "bogus"));
     }
@@ -193,13 +194,13 @@ class RsToolsTest {
         f.stored.add(new Stored("item", "minecraft:iron_pickaxe", 2, false, null, true));
         f.craftables.add(new Craftable("item", "minecraft:iron_pickaxe", 2));
         Map<String, Object> out = call(f, RsTools.GET_ITEM, "item", "minecraft:iron_pickaxe");
-        assertEquals(3L, out.get("amount"));
+        assertEquals(3L, out.get("count"));
         assertEquals(2, out.get("variants"));
         assertEquals(true, out.get("craftable"));
         assertEquals(2, out.get("patterns"));
         Map<String, Object> none = call(f, RsTools.GET_ITEM, "item", "stone");
-        assertEquals("minecraft:stone", none.get("id"));
-        assertEquals(0L, none.get("amount"));
+        assertEquals("minecraft:stone", none.get("item"));
+        assertEquals(0L, none.get("count"));
         assertEquals(false, none.get("craftable"));
         assertThrows(ToolArgException.class, () -> call(f, RsTools.GET_ITEM, "item", "Not A Id!"));
     }
@@ -212,7 +213,7 @@ class RsToolsTest {
         f.craftables.add(new Craftable("item", "minecraft:stone", 1));
         Map<String, Object> all = call(f, RsTools.LIST_CRAFTABLES, "limit", 2);
         assertEquals(3, all.get("total"));
-        assertEquals("minecraft:chest", items(all).get(0).get("id"));
+        assertEquals("minecraft:chest", items(all).get(0).get("item"));
         assertEquals(true, all.get("has_more"));
         Map<String, Object> found = call(f, RsTools.LIST_CRAFTABLES, "search", "sto");
         assertEquals(1, items(found).size());
@@ -226,9 +227,9 @@ class RsToolsTest {
         Map<String, Object> out = call(f, RsTools.CRAFTING_JOBS);
         List<Map<String, Object>> jobs = (List<Map<String, Object>>) out.get("jobs");
         assertEquals(1, jobs.size());
-        assertEquals("minecraft:stick", jobs.get(0).get("output"));
+        assertEquals("minecraft:stick", jobs.get(0).get("item"));
         assertEquals("RUNNING", jobs.get(0).get("state"));
-        assertEquals(0.25, jobs.get(0).get("progress"));
+        assertEquals(25.0, jobs.get(0).get("progress_percent"));
         assertEquals(2, jobs.get(0).get("missing_items"));
         assertEquals(false, out.get("has_more"));
         for (int i = 0; i < RsTools.MAX_JOBS + 5; i++) {

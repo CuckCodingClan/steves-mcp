@@ -33,46 +33,45 @@ public final class Ae2Tools implements ToolGroup {
     private static final int MAX_CPUS = 200;
 
     public static final ToolDescriptor NETWORK_INFO = new ToolDescriptor("ae2_network_info",
-            "State of the ME network that contains the block at the position (any controller, drive, cable, "
-                    + "terminal or interface): online, powered, booting, channels used, energy (AE and FE), "
-                    + "number of drives and cells, item and fluid storage bytes used/total. Energy per tick values "
-                    + "are AE per tick. used_bytes is null when the cell internals cannot be read.",
+            "Health of an AE2 ME network: power, boot status, channels, drives, cells and storage bytes. "
+                    + "Energy in AE and FE (1 AE = 2 FE); usage and injection in AE per tick. "
+                    + "Give any member block position; find one with list_networks.",
             ToolDescriptor.schema(Schemas.position(), Schemas.POSITION_REQUIRED), Capability.AE2);
 
     public static final ToolDescriptor LIST_ITEMS = new ToolDescriptor("ae2_list_items",
-            "Stacks stored in the ME network at the position. Amounts are long: item count, fluids in mB. "
-                    + "Optional case-insensitive search on the registry id (not on display names), kind filter, "
-                    + "sort by count (default, highest first) or name (id order). Stacks with different "
-                    + "components (NBT) are separate entries and flagged has_components.",
+            "Browse ME storage, largest first, paged. Fluids and chemicals are in mB. Filter by search "
+                    + "(registry id, not display name), kind, or craftable (slow on large grids). "
+                    + "Give any network block position. For one resource use ae2_get_item.",
             ToolDescriptor.schema(Schemas.merge(Schemas.position(),
                     Schemas.props(
                             "search", Schemas.string(64, "Text in the registry id, e.g. iron or mekanism:."),
                             "kind", Schemas.enumOf(KINDS, "Only this kind of key. Default all."),
                             "sort", Schemas.enumOf(List.of("count", "name"), "Default count."),
                             "craftable", Schemas.bool("Only keys the network can craft. Default false (all).")),
-                    Schemas.paging()), Schemas.POSITION_REQUIRED), Capability.AE2);
+                    StoragePage.schema()), Schemas.POSITION_REQUIRED), Capability.AE2);
 
     public static final ToolDescriptor GET_ITEM = new ToolDescriptor("ae2_get_item",
-            "Stored amount of one registry id in the ME network, summed over all variants (components), whether it "
-                    + "is craftable and how many patterns produce it. Fluids in mB.",
+            "How much of one registry id an ME network stores, summed over variants, and whether it can craft it. "
+                    + "Kind is detected unless specified. Fluids and chemicals are in mB. Give any member block "
+                    + "position; use list_registry to find ids.",
             ToolDescriptor.schema(Schemas.merge(Schemas.position(),
                     Schemas.props(
                             "item", Schemas.resourceId("Registry id, e.g. minecraft:iron_ingot."),
-                            "kind", Schemas.enumOf(KINDS, "Key kind. Default item."))),
+                            "kind", Schemas.enumOf(KINDS, "Key kind. Auto-detect by default."))),
                     List.of("x", "y", "z", "item")), Capability.AE2);
 
     public static final ToolDescriptor LIST_CRAFTABLES = new ToolDescriptor("ae2_list_craftables",
-            "Everything the ME network has a pattern for, with the number of patterns. Optional case-insensitive "
-                    + "search on the registry id; sorted by id.",
+            "What an ME network can autocraft: ids and pattern counts, sorted by id and paged. Filter by search "
+                    + "(id text) and kind. For one item use ae2_get_item. Give any member block position.",
             ToolDescriptor.schema(Schemas.merge(Schemas.position(),
                     Schemas.props("search", Schemas.string(64, "Text in the registry id."),
                             "kind", Schemas.enumOf(KINDS, "Only this kind of key. Default all.")),
-                    Schemas.paging()), Schemas.POSITION_REQUIRED), Capability.AE2);
+                    StoragePage.schema()), Schemas.POSITION_REQUIRED), Capability.AE2);
 
     public static final ToolDescriptor CRAFTING_JOBS = new ToolDescriptor("ae2_crafting_jobs",
-            "Crafting CPUs of the ME network and the jobs running on them: output, amount, progress (items done of "
-                    + "total), elapsed seconds. CPU names are player-written and marked untrusted. CPUs that are "
-                    + "unpowered are not listed by AE2.",
+            "What an ME network is crafting now: each job's output id, count (mB for fluids/chemicals), "
+                    + "progress_percent and elapsed seconds, plus CPUs. Unpowered CPUs are hidden; check "
+                    + "ae2_network_info for power. Give any member block position.",
             ToolDescriptor.schema(Schemas.position(), Schemas.POSITION_REQUIRED), Capability.AE2);
 
     private final Ae2Reader reader;
@@ -120,9 +119,9 @@ public final class Ae2Tools implements ToolGroup {
         out.put("channels_used", n.channelsUsed());
         Map<String, Object> energy = new LinkedHashMap<>();
         energy.put("stored_ae", round(n.storedPowerAe()));
-        energy.put("max_ae", round(n.maxStoredPowerAe()));
+        energy.put("capacity_ae", round(n.maxStoredPowerAe()));
         energy.put("stored_fe", round(n.storedPowerFe()));
-        energy.put("max_fe", round(n.maxStoredPowerFe()));
+        energy.put("capacity_fe", round(n.maxStoredPowerFe()));
         energy.put("idle_usage_ae_per_tick", round(n.idleUsageAePerTick()));
         energy.put("average_usage_ae_per_tick", round(n.averageUsageAePerTick()));
         energy.put("average_injection_ae_per_tick", round(n.averageInjectionAePerTick()));
@@ -156,25 +155,20 @@ public final class Ae2Tools implements ToolGroup {
             throw new ToolArgException("sort must be count or name");
         }
         boolean onlyCraftable = args.optionalBoolean("craftable", false);
-        Paging paging = args.paging();
-
-        List<Ae2Reader.StoredKey> keys = new ArrayList<>();
+        var byId = Comparator.comparing(Ae2Reader.StoredKey::id).thenComparing(Ae2Reader.StoredKey::keyType);
+        var byCount = Comparator.comparingLong(Ae2Reader.StoredKey::amount).reversed();
+        var selection = new StoragePage<>(StoragePage.paging(args),
+                (sort.equals("name") ? byId.thenComparing(byCount) : byCount.thenComparing(byId))
+                        .thenComparingInt(Ae2Reader.StoredKey::variant));
         for (Ae2Reader.StoredKey key : reader.storedKeys(pos)) {
-            if ((kind.isEmpty() || kind.equals(key.kind()))
-                    && (search.isEmpty() || key.id().toLowerCase(Locale.ROOT).contains(search))) {
-                keys.add(key);
+            if (!selection.visit()) break;
+            if (key != null && (kind.isEmpty() || kind.equals(key.kind()))
+                    && (search.isEmpty() || key.id().toLowerCase(Locale.ROOT).contains(search))
+                    && (!onlyCraftable || craftable(key))) {
+                selection.add(key);
             }
         }
-        // craftable=true needs the per-key lookup for every candidate; only then is it paid for all of them.
-        if (onlyCraftable) {
-            keys.removeIf(k -> !craftable(k));
-        }
-        Comparator<Ae2Reader.StoredKey> byId = Comparator.comparing(Ae2Reader.StoredKey::id);
-        keys.sort(sort.equals("name")
-                ? byId.thenComparing(Comparator.comparingLong(Ae2Reader.StoredKey::amount).reversed())
-                : Comparator.comparingLong(Ae2Reader.StoredKey::amount).reversed().thenComparing(byId));
-
-        Page<Ae2Reader.StoredKey> page = Page.of(keys, paging.offset(), paging.limit());
+        Page<Ae2Reader.StoredKey> page = selection.page();
         List<Map<String, Object>> items = new ArrayList<>();
         boolean untrusted = false;
         for (Ae2Reader.StoredKey key : page.items()) {
@@ -183,7 +177,7 @@ public final class Ae2Tools implements ToolGroup {
             item.put("key_type", key.keyType());
             item.put("item", key.id());
             item.put("count", key.amount());
-            item.put("unit", unit(key.kind()));
+            StoragePage.unit(item, key.kind());
             try {
                 // The name and craftable lookups run mod code: a key that fails them is skipped, not the list.
                 item.put("name", UntrustedText.clean(key.displayName().get(), MAX_NAME));
@@ -197,21 +191,21 @@ public final class Ae2Tools implements ToolGroup {
             // A renamed item carries a player-written display name.
             untrusted |= key.hasComponents();
         }
-        return Answers.page(items, page, untrusted);
+        return selection.answer(items, page, untrusted);
     }
 
     // ---- ae2_get_item ----
 
     private Map<String, Object> getItem(BlockPosition pos, ToolArgs args) {
         String id = args.requiredResourceId("item");
-        String kind = args.optionalString("kind", "item", 16);
+        String kind = args.optionalString("kind", "", 16);
         checkKind(kind);
         Ae2Reader.KeyInfo info = reader.keyInfo(pos, kind, id);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("kind", info.kind());
         out.put("item", info.id());
         out.put("count", info.amount());
-        out.put("unit", unit(info.kind()));
+        StoragePage.unit(out, info.kind());
         out.put("variants", info.variants());
         out.put("has_components", info.hasComponents());
         out.put("craftable", info.craftable());
@@ -227,16 +221,14 @@ public final class Ae2Tools implements ToolGroup {
         String search = args.optionalString("search", "", 64).strip().toLowerCase(Locale.ROOT);
         String kind = args.optionalString("kind", "", 16);
         checkKind(kind);
-        Paging paging = args.paging();
-        List<Ae2Reader.CraftableKey> keys = new ArrayList<>();
+        var selection = new StoragePage<>(StoragePage.paging(args), Comparator.comparing(Ae2Reader.CraftableKey::id)
+                .thenComparing(Ae2Reader.CraftableKey::keyType).thenComparingInt(Ae2Reader.CraftableKey::variant));
         for (Ae2Reader.CraftableKey key : reader.craftables(pos)) {
-            if ((kind.isEmpty() || kind.equals(key.kind()))
-                    && (search.isEmpty() || key.id().toLowerCase(Locale.ROOT).contains(search))) {
-                keys.add(key);
-            }
+            if (!selection.visit()) break;
+            if (key != null && (kind.isEmpty() || kind.equals(key.kind()))
+                    && (search.isEmpty() || key.id().toLowerCase(Locale.ROOT).contains(search))) selection.add(key);
         }
-        keys.sort(Comparator.comparing(Ae2Reader.CraftableKey::id));
-        Page<Ae2Reader.CraftableKey> page = Page.of(keys, paging.offset(), paging.limit());
+        Page<Ae2Reader.CraftableKey> page = selection.page();
         List<Map<String, Object>> items = new ArrayList<>();
         for (Ae2Reader.CraftableKey key : page.items()) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -252,8 +244,8 @@ public final class Ae2Tools implements ToolGroup {
             }
             items.add(item);
         }
-        // Craftable keys are default (unrenamed) keys, so their names come from the game, not from players.
-        return Answers.page(items, page, false);
+        // Processing patterns can output renamed stacks.
+        return selection.answer(items, page, !items.isEmpty());
     }
 
     // ---- ae2_crafting_jobs ----
@@ -282,7 +274,9 @@ public final class Ae2Tools implements ToolGroup {
             cpus.add(c);
             if (cpu.job() != null) {
                 try {
-                    jobs.add(job(cpu.job(), index, name));
+                    var row = job(cpu.job(), index, name);
+                    jobs.add(row);
+                    untrusted |= row.get("name") != null;
                 } catch (RuntimeException | LinkageError e) {
                     Skipped.one(e);
                 }
@@ -305,10 +299,9 @@ public final class Ae2Tools implements ToolGroup {
         out.put("key_type", job.keyType());
         out.put("item", job.id());
         out.put("name", UntrustedText.clean(job.displayName().get(), MAX_NAME));
-        out.put("amount", job.amount());
-        out.put("unit", unit(job.kind()));
-        out.put("total_items", job.totalItems());
-        out.put("progress_items", job.progress());
+        out.put("count", job.amount());
+        StoragePage.unit(out, job.kind());
+        // AE2 supplies fixed-point stand-ins, not item counts. Only their ratio is meaningful.
         out.put("progress_percent", job.totalItems() <= 0 ? 0.0
                 : Math.round(1000.0 * Math.min(job.progress(), job.totalItems()) / job.totalItems()) / 10.0);
         out.put("elapsed_seconds", Math.round(job.elapsedNanos() / 1.0e9 * 10.0) / 10.0);

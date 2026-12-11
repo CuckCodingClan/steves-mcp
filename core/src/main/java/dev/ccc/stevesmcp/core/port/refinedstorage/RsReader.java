@@ -14,6 +14,7 @@ public interface RsReader {
     String KIND_ITEM = "item";
     String KIND_FLUID = "fluid";
     String KIND_OTHER = "other";
+    String KIND_CHEMICAL = "chemical";
 
     /** False when the chunk of the position is not loaded (the reader must not load it). */
     boolean isLoaded(BlockPosition pos);
@@ -21,10 +22,10 @@ public interface RsReader {
     Optional<NetworkInfo> networkInfo(BlockPosition pos);
 
     /** Every stored resource (one entry per resource key, so one item id may appear several times). */
-    Optional<List<Stored>> stored(BlockPosition pos);
+    Optional<? extends Iterable<Stored>> stored(BlockPosition pos);
 
     /** Everything some pattern outputs. */
-    Optional<List<Craftable>> craftables(BlockPosition pos);
+    Optional<? extends Iterable<Craftable>> craftables(BlockPosition pos);
 
     /** Running autocrafting tasks. */
     Optional<List<Task>> tasks(BlockPosition pos);
@@ -51,10 +52,17 @@ public interface RsReader {
      * @param hasComponents true when the item/fluid carries data components (damage, enchantments, ...)
      */
     record Stored(String kind, String id, long amount, boolean craftable, String customName,
-                  boolean hasComponents) {
+                  boolean hasComponents, int variant) {
+        public Stored(String kind, String id, long amount, boolean craftable, String name, boolean hasComponents) {
+            this(kind, id, amount, craftable, name, hasComponents, 0);
+        }
     }
 
-    record Craftable(String kind, String id, int patterns) {
+    record Craftable(String kind, String id, java.util.function.IntSupplier patternCount, int variant) {
+        public Craftable(String kind, String id, int patterns) {
+            this(kind, id, () -> patterns, 0);
+        }
+        public int patterns() { return patternCount.getAsInt(); }
     }
 
     /**

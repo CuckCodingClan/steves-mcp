@@ -81,20 +81,14 @@ final class Ae2NetworkReader implements Ae2Reader {
         if (!level.hasChunkAt(blockPos)) {
             throw new ToolNotAvailableException("the chunk is not loaded");
         }
-        IInWorldGridNodeHost host = GridHelper.getNodeHost(level, blockPos);
+        var chunk = level.getChunkSource().getChunkNow(blockPos.getX() >> 4, blockPos.getZ() >> 4);
+        var be = chunk == null ? null : chunk.getBlockEntity(blockPos,
+                net.minecraft.world.level.chunk.LevelChunk.EntityCreationType.CHECK);
+        IInWorldGridNodeHost host = be == null ? null : GridHelper.getNodeHost(level, blockPos);
         if (host == null) {
             throw new ToolNotAvailableException("no AE2 network block at " + pos.x() + " " + pos.y() + " " + pos.z());
         }
-        IGridNode node = null;
-        for (Direction side : Direction.values()) {
-            node = host.getGridNode(side);
-            if (node != null) {
-                break;
-            }
-        }
-        if (node == null) {
-            node = host.getGridNode(null);
-        }
+        IGridNode node = Ae2Grids.node(host);
         if (node == null) {
             throw new ToolNotAvailableException("the AE2 block has no grid node (not initialised yet)");
         }
@@ -113,7 +107,7 @@ final class Ae2NetworkReader implements Ae2Reader {
     private IGrid readyGrid(BlockPosition pos) {
         IGrid grid = grid(pos);
         if (!grid.getEnergyService().isNetworkPowered()) {
-            throw new ToolNotAvailableException("the AE2 network is not powered");
+            throw new ToolNotAvailableException("the AE2 network is not powered; check ae2_network_info");
         }
         if (grid.getPathingService().isNetworkBooting()) {
             throw new ToolNotAvailableException("the AE2 network is still booting");
@@ -192,7 +186,7 @@ final class Ae2NetworkReader implements Ae2Reader {
                 }
             }
         }
-        // Reading the cached counter is cheap; it is only a size.
+        // AE2 may rebuild its private inventory cache if it is stale.
         int keyTypes = powered && !booting ? grid.getStorageService().getCachedInventory().size() : 0;
         return new NetworkInfo(powered && !booting, powered, booting,
                 pathing.getControllerState().name(), pathing.getChannelMode().name(), pathing.getUsedChannels(),
@@ -258,36 +252,51 @@ final class Ae2NetworkReader implements Ae2Reader {
     // ---- stored keys ----
 
     @Override
-    public List<StoredKey> storedKeys(BlockPosition pos) {
+    public Iterable<StoredKey> storedKeys(BlockPosition pos) {
         IGrid grid = readyGrid(pos);
         ICraftingService crafting = grid.getCraftingService();
         KeyCounter counter = grid.getStorageService().getCachedInventory();
-        List<StoredKey> keys = new ArrayList<>(counter.size());
-        for (Object2LongMap.Entry<AEKey> entry : counter) {
+        return () -> java.util.stream.StreamSupport.stream(counter.spliterator(), false).map(entry -> {
             try {
                 AEKey key = entry.getKey();
                 long amount = entry.getLongValue();
-                if (amount <= 0) {
-                    continue;
-                }
-                keys.add(new StoredKey(kind(key), typeId(key), keyId(key), amount,
-                        key.hasComponents(), () -> name(key), () -> crafting.isCraftable(key)));
+                return amount <= 0 ? null : new StoredKey(kind(key), typeId(key), keyId(key), amount,
+                        key.hasComponents(), () -> name(key), () -> crafting.isCraftable(key), key.hashCode());
             } catch (RuntimeException | LinkageError e) {
                 Skipped.one(e);
+                return null;
             }
-        }
-        return keys;
+        }).iterator();
     }
 
     @Override
     public KeyInfo keyInfo(BlockPosition pos, String kind, String id) {
         IGrid grid = readyGrid(pos);
-        ICraftingService crafting = grid.getCraftingService();
+        if (kind.isEmpty()) {
+            // Prefer a stocked or craftable kind to a registry-only match (e.g. a fluid and its item form).
+            KeyInfo fallback = null;
+            for (String candidate : List.of(KIND_ITEM, KIND_FLUID, KIND_CHEMICAL, KIND_OTHER)) {
+                KeyInfo info = keyInfo(grid, candidate, id);
+                if (info.amount() > 0 || info.craftable()) return info;
+                if (fallback == null && plainKey(candidate, id) != null) fallback = info;
+            }
+            return fallback != null ? fallback : new KeyInfo(KIND_OTHER, id, 0, 0, false, 0, id, false);
+        }
+        return keyInfo(grid, kind, id);
+    }
+
+    private static KeyInfo keyInfo(IGrid grid, String kind, String id) {
+        var crafting = grid.getCraftingService();
         long sum = 0;
         int variants = 0;
         boolean components = false;
         AEKey firstStored = null;
-        for (Object2LongMap.Entry<AEKey> entry : grid.getStorageService().getCachedInventory()) {
+        AEKey plain = plainKey(kind, id);
+        KeyCounter counter = grid.getStorageService().getCachedInventory();
+        Iterable<Object2LongMap.Entry<AEKey>> candidates = plain == null
+                ? (kind.equals(KIND_ITEM) || kind.equals(KIND_FLUID) ? List.of() : counter)
+                : counter.findFuzzy(plain, appeng.api.config.FuzzyMode.IGNORE_ALL);
+        for (Object2LongMap.Entry<AEKey> entry : candidates) {
             AEKey key = entry.getKey();
             if (entry.getLongValue() > 0 && kind(key).equals(kind) && keyId(key).equals(id)) {
                 sum += entry.getLongValue();
@@ -298,7 +307,6 @@ final class Ae2NetworkReader implements Ae2Reader {
                 }
             }
         }
-        AEKey plain = plainKey(kind, id);
         AEKey representative = plain != null ? plain : firstStored;
         boolean craftable = false;
         int patterns = 0;
@@ -329,19 +337,18 @@ final class Ae2NetworkReader implements Ae2Reader {
     // ---- craftables ----
 
     @Override
-    public List<CraftableKey> craftables(BlockPosition pos) {
+    public Iterable<CraftableKey> craftables(BlockPosition pos) {
         IGrid grid = readyGrid(pos);
         ICraftingService crafting = grid.getCraftingService();
-        List<CraftableKey> out = new ArrayList<>();
-        for (AEKey key : crafting.getCraftables(AEKeyFilter.none())) {
+        return () -> crafting.getCraftables(AEKeyFilter.none()).stream().map(key -> {
             try {
-                out.add(new CraftableKey(kind(key), typeId(key), keyId(key),
-                        () -> name(key), () -> crafting.getCraftingFor(key).size()));
+                return new CraftableKey(kind(key), typeId(key), keyId(key),
+                        () -> name(key), () -> crafting.getCraftingFor(key).size(), key.hashCode());
             } catch (RuntimeException | LinkageError e) {
                 Skipped.one(e);
+                return null;
             }
-        }
-        return out;
+        }).iterator();
     }
 
     // ---- crafting ----

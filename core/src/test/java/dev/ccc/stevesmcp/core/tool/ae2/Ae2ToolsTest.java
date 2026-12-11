@@ -64,12 +64,12 @@ class Ae2ToolsTest {
             long sum = 0;
             int variants = 0;
             for (StoredKey k : keys) {
-                if (k.kind().equals(kind) && k.id().equals(id)) {
+                if ((kind.isEmpty() || k.kind().equals(kind)) && k.id().equals(id)) {
                     sum += k.amount();
                     variants++;
                 }
             }
-            return new KeyInfo(kind, id, sum, variants, true, 2, "Name", variants > 1);
+            return new KeyInfo(kind.isEmpty() ? "item" : kind, id, sum, variants, true, 2, "Name", variants > 1);
         }
 
         @Override
@@ -212,6 +212,7 @@ class Ae2ToolsTest {
         }
         Map<String, Object> a = call(Ae2Tools.LIST_CRAFTABLES, Map.of("limit", 2));
         assertEquals(3, a.get("total"));
+        assertEquals(true, a.get("untrusted"));
         assertEquals("mekanism:c", items(a).get(0).get("item"));
         assertEquals(3, items(a).get(0).get("patterns"));
         assertEquals(1, items(call(Ae2Tools.LIST_CRAFTABLES, Map.of("search", "minecraft:a"))).size());
@@ -246,7 +247,9 @@ class Ae2ToolsTest {
         assertEquals("minecraft:stick", jobs.get(0).get("item"));
         assertEquals(25.0, jobs.get(0).get("progress_percent"));
         assertEquals(12.5, jobs.get(0).get("elapsed_seconds"));
-        assertEquals(64L, jobs.get(0).get("amount"));
+        assertEquals(64L, jobs.get(0).get("count"));
+        assertFalse(jobs.get(0).containsKey("total_items"));
+        assertFalse(jobs.get(0).containsKey("progress_items"));
         assertEquals(true, a.get("untrusted"));
     }
 

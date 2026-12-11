@@ -7,6 +7,7 @@ import dev.ccc.stevesmcp.core.text.UntrustedText;
 import dev.ccc.stevesmcp.core.tool.Answers;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import dev.ccc.stevesmcp.core.tool.Paging;
+import dev.ccc.stevesmcp.core.tool.ae2.StoragePage;
 import dev.ccc.stevesmcp.core.tool.Schemas;
 import dev.ccc.stevesmcp.core.tool.ToolArgException;
 import dev.ccc.stevesmcp.core.tool.ToolArgs;
@@ -30,43 +31,44 @@ public final class RsTools implements ToolGroup {
     /** Upper bound for the running tasks in one answer. */
     static final int MAX_JOBS = 100;
     private static final int MAX_NAME = 100;
-    private static final List<String> KINDS = List.of("item", "fluid", "other");
+    private static final List<String> KINDS = List.of("item", "fluid", "chemical", "other");
     private static final List<String> SORTS = List.of("count", "name");
 
     private static final List<String> POS = Schemas.POSITION_REQUIRED;
 
     public static final ToolDescriptor NETWORK_INFO = new ToolDescriptor("rs_network_info",
-            "Refined Storage 2 network at a block position (any block of the network): online, energy stored, "
-                    + "capacity and usage (infinite with a creative controller), controllers, storage nodes, "
-                    + "item and fluid storage used/total, resource types stored, patterns, running tasks.",
+            "Health of a Refined Storage network: online, energy (FE and FE/tick), controllers, storage "
+                    + "used/total (items and fluids in mB), resource types, patterns and running tasks. "
+                    + "Give any member block position; find one with list_networks.",
             ToolDescriptor.schema(Schemas.position(), POS), Capability.RS);
 
     public static final ToolDescriptor LIST_ITEMS = new ToolDescriptor("rs_list_items",
-            "Resources stored in the network, biggest amount first. Optional search on the id, kind "
-                    + "(item, fluid, other) and sort (count, name). Items with different data (damage, "
-                    + "enchantments) are separate rows. Fluid amounts are in the units RS uses (1000 per bucket "
-                    + "on NeoForge). Custom names are marked untrusted.",
-            ToolDescriptor.schema(Schemas.merge(Schemas.position(), listArgs(), Schemas.paging()), POS),
+            "Browse Refined Storage, largest first, paged. Fluids and chemicals are in mB. Filter by id text, "
+                    + "kind or craftable. Component variants are separate rows. Give any member block position. "
+                    + "For one resource use rs_get_item.",
+            ToolDescriptor.schema(Schemas.merge(Schemas.position(), listArgs(), StoragePage.schema()), POS),
             Capability.RS);
 
     public static final ToolDescriptor GET_ITEM = new ToolDescriptor("rs_get_item",
-            "Stored amount of one resource id (item or fluid) in the network, summed over all variants, "
-                    + "the number of variants, whether it is craftable and by how many patterns.",
+            "How much of one registry id Refined Storage holds, summed over variants, and whether it can craft it. "
+                    + "Fluids and chemicals are in mB. Specify kind to resolve shared ids. Give any member block "
+                    + "position; use list_registry to find ids.",
             ToolDescriptor.schema(Schemas.merge(Schemas.position(),
-                    Schemas.props("item", Schemas.resourceId("Item or fluid registry id, e.g. minecraft:stone."))),
+                    Schemas.props("item", Schemas.resourceId("Resource registry id, e.g. minecraft:stone."),
+                            "kind", Schemas.enumOf(KINDS, "Resource kind. Auto-detect by default."))),
                     List.of("x", "y", "z", "item")), Capability.RS);
 
     public static final ToolDescriptor LIST_CRAFTABLES = new ToolDescriptor("rs_list_craftables",
-            "Everything the network has a pattern for (autocrafter patterns), with the number of patterns. "
-                    + "Optional search on the id.",
+            "What Refined Storage can autocraft: ids and pattern counts, sorted by id and paged. "
+                    + "Filter by id text. For one resource use rs_get_item. Give any member block position.",
             ToolDescriptor.schema(Schemas.merge(Schemas.position(),
                     Schemas.props("search", Schemas.string(64, "Text in the resource id.")),
-                    Schemas.paging()), POS), Capability.RS);
+                    StoragePage.schema()), POS), Capability.RS);
 
     public static final ToolDescriptor CRAFTING_JOBS = new ToolDescriptor("rs_crafting_jobs",
-            "Running autocrafting tasks: id, output, amount, state, progress (0 to 1), start time and how many "
-                    + "task items are rejected, missing or locked. Refined Storage 2 has no crafting CPUs, no "
-                    + "ETA and no missing-items list, so these are not answered. At most " + MAX_JOBS + " tasks.",
+            "Running Refined Storage tasks (max 100): output id, count, state, progress_percent, start time, "
+                    + "and how many task items are rejected, missing or locked (counts only). No ETA. "
+                    + "Give any member position; see rs_list_craftables for outputs.",
             ToolDescriptor.schema(Schemas.position(), POS), Capability.RS);
 
     private final RsReader reader;
@@ -79,6 +81,7 @@ public final class RsTools implements ToolGroup {
         return Schemas.props(
                 "search", Schemas.string(64, "Text in the resource id."),
                 "kind", Schemas.enumOf(KINDS, "Only this kind of resource."),
+                "craftable", Schemas.bool("Only resources with an autocrafting pattern."),
                 "sort", Schemas.enumOf(SORTS, "count (biggest first, default) or name."));
     }
 
@@ -119,11 +122,9 @@ public final class RsTools implements ToolGroup {
         out.put("online", n.online());
         Map<String, Object> energy = new LinkedHashMap<>();
         energy.put("infinite", n.energyInfinite());
-        if (!n.energyInfinite()) {
-            energy.put("stored", n.energyStored());
-            energy.put("capacity", n.energyCapacity());
-        }
-        energy.put("usage_per_tick", n.energyUsage());
+        energy.put("stored_fe", n.energyInfinite() ? null : n.energyStored());
+        energy.put("capacity_fe", n.energyInfinite() ? null : n.energyCapacity());
+        energy.put("usage_fe_per_tick", n.energyUsage());
         out.put("energy", energy);
         out.put("controllers", n.controllers());
         out.put("storage_nodes", n.storageNodes());
@@ -160,32 +161,28 @@ public final class RsTools implements ToolGroup {
         if (!SORTS.contains(sort)) {
             throw new ToolArgException("sort must be one of " + SORTS);
         }
-        Paging paging = args.paging();
+        Paging paging = StoragePage.paging(args);
         if (!reader.isLoaded(pos)) {
             return Answers.notLoaded(pos);
         }
-        List<RsReader.Stored> all = reader.stored(pos).orElseThrow(() -> noNetwork(pos));
-        List<RsReader.Stored> rows = new ArrayList<>();
-        for (RsReader.Stored s : all) {
-            if (!kind.isEmpty() && !kind.equals(s.kind())) {
-                continue;
-            }
-            if (!search.isEmpty() && !s.id().toLowerCase(Locale.ROOT).contains(search)) {
-                continue;
-            }
-            rows.add(s);
+        var byId = Comparator.comparing(RsReader.Stored::id).thenComparing(RsReader.Stored::kind);
+        var byCount = Comparator.comparingLong(RsReader.Stored::amount).reversed();
+        var selection = new StoragePage<>(paging, (sort.equals("name") ? byId.thenComparing(byCount)
+                : byCount.thenComparing(byId)).thenComparingInt(RsReader.Stored::variant));
+        for (RsReader.Stored s : reader.stored(pos).orElseThrow(() -> noNetwork(pos))) {
+            if (!selection.visit()) break;
+            if (s != null && (kind.isEmpty() || kind.equals(s.kind())) && s.id().contains(search)
+                    && (!args.optionalBoolean("craftable", false) || s.craftable())) selection.add(s);
         }
-        Comparator<RsReader.Stored> byName = Comparator.comparing(RsReader.Stored::id);
-        rows.sort("name".equals(sort) ? byName
-                : Comparator.comparingLong(RsReader.Stored::amount).reversed().thenComparing(byName));
-        Page<RsReader.Stored> page = Page.of(rows, paging.offset(), paging.limit());
+        Page<RsReader.Stored> page = selection.page();
         boolean untrusted = false;
         List<Map<String, Object>> items = new ArrayList<>();
         for (RsReader.Stored s : page.items()) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("kind", s.kind());
-            m.put("id", s.id());
-            m.put("amount", s.amount());
+            m.put("item", s.id());
+            m.put("count", s.amount());
+            StoragePage.unit(m, s.kind());
             m.put("craftable", s.craftable());
             m.put("has_components", s.hasComponents());
             if (s.customName() != null) {
@@ -194,7 +191,7 @@ public final class RsTools implements ToolGroup {
             }
             items.add(m);
         }
-        return Answers.page(items, page, untrusted);
+        return selection.answer(items, page, untrusted);
     }
 
     private Map<String, Object> getItem(ToolArgs args) {
@@ -203,63 +200,67 @@ public final class RsTools implements ToolGroup {
         if (!reader.isLoaded(pos)) {
             return Answers.notLoaded(pos);
         }
-        List<RsReader.Stored> all = reader.stored(pos).orElseThrow(() -> noNetwork(pos));
-        long amount = 0;
-        int variants = 0;
-        boolean craftable = false;
-        String kind = null;
+        Iterable<RsReader.Stored> all = reader.stored(pos).orElseThrow(() -> noNetwork(pos));
+        String requested = args.optionalString("kind", "", 16);
+        if (!requested.isEmpty() && !KINDS.contains(requested)) throw new ToolArgException("Invalid kind");
+        var counts = new LinkedHashMap<String, Long>();
+        var variants = new LinkedHashMap<String, Integer>();
+        var patterns = new LinkedHashMap<String, Integer>();
+        var budget = new StoragePage<>(new Paging(0, 1), Comparator.<String>naturalOrder());
         for (RsReader.Stored s : all) {
-            if (s.id().equals(id)) {
-                amount += s.amount();
-                variants++;
-                craftable |= s.craftable();
-                kind = s.kind();
+            if (!budget.visit()) break;
+            if (s != null && id.equals(s.id())) {
+                counts.merge(s.kind(), s.amount(), Long::sum);
+                variants.merge(s.kind(), 1, Integer::sum);
             }
         }
-        int patterns = 0;
-        for (RsReader.Craftable c : reader.craftables(pos).orElseThrow(() -> noNetwork(pos))) {
-            if (c.id().equals(id)) {
-                patterns += c.patterns();
-                craftable = true;
-                if (kind == null) {
-                    kind = c.kind();
-                }
+        if (!budget.truncated()) {
+            for (RsReader.Craftable c : reader.craftables(pos).orElseThrow(() -> noNetwork(pos))) {
+                if (!budget.visit()) break;
+                if (c != null && id.equals(c.id())) patterns.merge(c.kind(), c.patterns(), Integer::sum);
             }
         }
+        String kind = requested.isEmpty() ? KINDS.stream()
+                .filter(k -> counts.containsKey(k) || patterns.containsKey(k)).findFirst().orElse(null) : requested;
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("id", id);
+        out.put("item", id);
         out.put("kind", kind);
-        out.put("amount", amount);
-        out.put("variants", variants);
-        out.put("craftable", craftable);
-        out.put("patterns", patterns);
+        StoragePage.unit(out, kind);
+        out.put("count", counts.getOrDefault(kind, 0L));
+        out.put("variants", variants.getOrDefault(kind, 0));
+        out.put("craftable", patterns.getOrDefault(kind, 0) > 0);
+        out.put("patterns", patterns.getOrDefault(kind, 0));
+        budget.markTruncated(out);
         return out;
     }
 
     private Map<String, Object> listCraftables(ToolArgs args) {
         BlockPosition pos = args.position();
         String search = args.optionalString("search", "", 64).strip().toLowerCase(Locale.ROOT);
-        Paging paging = args.paging();
+        Paging paging = StoragePage.paging(args);
         if (!reader.isLoaded(pos)) {
             return Answers.notLoaded(pos);
         }
-        List<RsReader.Craftable> rows = new ArrayList<>();
+        var selection = new StoragePage<>(paging, Comparator.comparing(RsReader.Craftable::id)
+                .thenComparing(RsReader.Craftable::kind).thenComparingInt(RsReader.Craftable::variant));
         for (RsReader.Craftable c : reader.craftables(pos).orElseThrow(() -> noNetwork(pos))) {
-            if (search.isEmpty() || c.id().toLowerCase(Locale.ROOT).contains(search)) {
-                rows.add(c);
-            }
+            if (!selection.visit()) break;
+            if (c != null && c.id().contains(search)) selection.add(c);
         }
-        rows.sort(Comparator.comparing(RsReader.Craftable::id));
-        Page<RsReader.Craftable> page = Page.of(rows, paging.offset(), paging.limit());
+        Page<RsReader.Craftable> page = selection.page();
         List<Map<String, Object>> items = new ArrayList<>();
         for (RsReader.Craftable c : page.items()) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("kind", c.kind());
-            m.put("id", c.id());
-            m.put("patterns", c.patterns());
-            items.add(m);
+            m.put("item", c.id());
+            try {
+                m.put("patterns", c.patterns());
+                items.add(m);
+            } catch (RuntimeException | LinkageError e) {
+                dev.ccc.stevesmcp.core.port.Skipped.one(e);
+            }
         }
-        return Answers.page(items, page, false);
+        return selection.answer(items, page, false);
     }
 
     private Map<String, Object> craftingJobs(ToolArgs args) {
@@ -276,10 +277,11 @@ public final class RsTools implements ToolGroup {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", t.id());
             m.put("kind", t.kind());
-            m.put("output", t.resource());
-            m.put("amount", t.amount());
+            m.put("item", t.resource());
+            m.put("count", t.amount());
+            StoragePage.unit(m, t.kind());
             m.put("state", t.state());
-            m.put("progress", Math.max(0.0, Math.min(1.0, t.progress())));
+            m.put("progress_percent", 100 * Math.max(0.0, Math.min(1.0, t.progress())));
             m.put("start_time_millis", t.startTimeMillis());
             m.put("rejected_items", t.rejected());
             m.put("missing_items", t.noneFound());

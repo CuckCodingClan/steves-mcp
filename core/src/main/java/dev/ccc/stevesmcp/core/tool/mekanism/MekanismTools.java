@@ -7,7 +7,8 @@ import dev.ccc.stevesmcp.core.port.mekanism.MekanismReader;
 import dev.ccc.stevesmcp.core.text.UntrustedText;
 import dev.ccc.stevesmcp.core.tool.Answers;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
-import dev.ccc.stevesmcp.core.tool.Paging;
+import dev.ccc.stevesmcp.core.tool.ae2.StoragePage;
+import dev.ccc.stevesmcp.core.tool.ToolArgException;
 import dev.ccc.stevesmcp.core.tool.Schemas;
 import dev.ccc.stevesmcp.core.tool.ToolArgs;
 import dev.ccc.stevesmcp.core.tool.ToolDescriptor;
@@ -24,22 +25,25 @@ import java.util.Objects;
 public final class MekanismTools implements ToolGroup {
 
     public static final ToolDescriptor READ_BLOCK = new ToolDescriptor("mek_read_block",
-            "Reads one Mekanism block: energy (Joules and FE), chemical tanks (mB), fluid tanks, item slots "
-                    + "(bins report their real count), machine progress, redstone mode, and for multiblock "
-                    + "casings the structure (formed, size, stored, capacity, rates).",
+            "Reads a Mekanism block: energy (Joules and FE), fluids and chemicals (mB), slots (bins: real "
+                    + "counts), machine progress (ticks) and redstone mode. For multiblocks give any casing, "
+                    + "port or valve position. Use get_block if unsure what is there.",
             ToolDescriptor.schema(Schemas.position(), Schemas.POSITION_REQUIRED), Capability.MEKANISM);
 
     public static final ToolDescriptor QIO_INFO = new ToolDescriptor("mek_qio_info",
-            "QIO frequency of a QIO block (drive array, dashboard, importer, exporter...): frequency name "
-                    + "(untrusted), item types and item count used/total, and the drives.",
+            "Capacity of a Mekanism QIO frequency: item counts and types used/total, and its drives. "
+                    + "Give any QIO member position (drive array, dashboard, importer, exporter). "
+                    + "For contents use mek_qio_items.",
             ToolDescriptor.schema(Schemas.position(), Schemas.POSITION_REQUIRED), Capability.MEKANISM);
 
     public static final ToolDescriptor QIO_ITEMS = new ToolDescriptor("mek_qio_items",
-            "Items stored in the QIO frequency of a QIO block, largest count first. Optional case-insensitive "
-                    + "search on the item id.",
+            "What a Mekanism QIO system stores (items only), paged: item id and count. Filter with search "
+                    + "(text in the id) and sort by count or id. Give any QIO block position on the frequency. "
+                    + "For capacity use mek_qio_info.",
             ToolDescriptor.schema(Schemas.merge(Schemas.position(),
-                    Schemas.props("search", Schemas.string(64, "Text in the item id, e.g. iron_ingot.")),
-                    Schemas.paging()), Schemas.POSITION_REQUIRED), Capability.MEKANISM);
+                    Schemas.props("search", Schemas.string(64, "Text in the item id, e.g. iron_ingot."),
+                            "sort", Schemas.enumOf(List.of("count", "name"), "Count descending or id order.")),
+                    StoragePage.schema()), Schemas.POSITION_REQUIRED), Capability.MEKANISM);
 
     static final int NAME_LENGTH = 100;
     static final int MAX_DRIVES = 100;
@@ -207,23 +211,24 @@ public final class MekanismTools implements ToolGroup {
     private Map<String, Object> qioItems(ToolArgs args) {
         BlockPosition pos = args.position();
         String search = args.optionalString("search", "", 64).strip().toLowerCase(Locale.ROOT);
-        Paging paging = args.paging();
+        String sort = args.optionalString("sort", "count", 16);
+        if (!List.of("count", "name").contains(sort)) throw new ToolArgException("sort must be count or name");
+        var byId = Comparator.comparing(MekanismData.QioStack::item);
+        var byCount = Comparator.comparingLong(MekanismData.QioStack::count).reversed();
+        var selection = new StoragePage<>(StoragePage.paging(args),
+                (sort.equals("name") ? byId.thenComparing(byCount) : byCount.thenComparing(byId))
+                        .thenComparingInt(MekanismData.QioStack::variant));
         MekanismData.QioItems qio = reader.qioItems(pos);
-        if (!qio.loaded()) {
-            return Answers.notLoaded(pos);
-        }
-        List<MekanismData.QioStack> all = new ArrayList<>();
+        if (!qio.loaded()) return Answers.notLoaded(pos);
         for (MekanismData.QioStack s : qio.stacks()) {
-            if (search.isEmpty() || s.item().toLowerCase(Locale.ROOT).contains(search)) {
-                all.add(s);
-            }
+            if (!selection.visit()) break;
+            if (s != null && s.item().contains(search)) selection.add(s);
         }
-        all.sort(Comparator.comparingLong(MekanismData.QioStack::count).reversed()
-                .thenComparing(MekanismData.QioStack::item));
-        Page<MekanismData.QioStack> page = Page.of(all, paging.offset(), paging.limit());
+        Page<MekanismData.QioStack> page = selection.page();
         List<Map<String, Object>> items = new ArrayList<>();
         for (MekanismData.QioStack s : page.items()) {
             Map<String, Object> m = new LinkedHashMap<>(Answers.stack(s.item(), s.count()));
+            m.put("kind", "item");
             if (s.customName() != null) {
                 m.put("name", UntrustedText.clean(s.customName(), NAME_LENGTH));
             }
@@ -231,7 +236,7 @@ public final class MekanismTools implements ToolGroup {
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("frequency", UntrustedText.clean(qio.frequency(), NAME_LENGTH));
-        out.putAll(Answers.page(items, page, true));
+        out.putAll(selection.answer(items, page, true));
         // The frequency name is player-written, so every answer is untrusted whether or not an item has a name.
         out.put("untrusted", true);
         return out;
