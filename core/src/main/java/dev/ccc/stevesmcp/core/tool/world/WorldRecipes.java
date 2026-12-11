@@ -1,5 +1,6 @@
 package dev.ccc.stevesmcp.core.tool.world;
 
+import dev.ccc.stevesmcp.core.port.Page;
 import dev.ccc.stevesmcp.core.port.world.WorldReader;
 import dev.ccc.stevesmcp.core.tool.Paging;
 import dev.ccc.stevesmcp.core.tool.ToolArgs;
@@ -11,17 +12,19 @@ import java.util.Map;
 
 /** The {@code get_recipes} answer. */
 final class WorldRecipes {
+    static final int DEFAULT_LIMIT = 5;
 
-    private WorldRecipes() {
-    }
+    private WorldRecipes() {}
 
     static Map<String, Object> answer(WorldReader reader, ToolArgs args) {
         String item = args.requiredResourceId("item");
         String type = args.optionalResourceId("type", null);
-        int limit = args.optionalInt("limit", Paging.DEFAULT_LIMIT, 1, Paging.MAX_LIMIT);
-        List<WorldReader.RecipeInfo> all = reader.recipes(item, type);
+        int offset = args.optionalInt("offset", 0, 0, Integer.MAX_VALUE);
+        int limit = args.optionalInt("limit", DEFAULT_LIMIT, 1, Paging.MAX_LIMIT);
+        WorldReader.RecipePage result = reader.recipes(item, type, offset, limit);
+        Page<WorldReader.RecipeInfo> page = result.page();
         List<Map<String, Object>> list = new ArrayList<>();
-        for (WorldReader.RecipeInfo r : all.subList(0, Math.min(limit, all.size()))) {
+        for (WorldReader.RecipeInfo r : page.items()) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", r.id());
             m.put("type", r.type());
@@ -38,15 +41,25 @@ final class WorldRecipes {
                 ingredients.add(i);
             }
             m.put("ingredients", ingredients);
+            if (r.ingredientsTruncated()) {
+                m.put("ingredients_truncated", true);
+            }
             m.put("result", r.result());
             m.put("result_count", r.resultCount());
+            if (r.resultInferred()) {
+                m.put("result_inferred", true);
+            }
             list.add(m);
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("item", item);
         out.put("recipes", list);
-        out.put("total", all.size());
-        out.put("truncated", all.size() > list.size());
+        out.put("total", page.total());
+        out.put("offset", page.offset());
+        out.put("has_more", page.hasMore());
+        if (result.incompleteRecipes() > 0) {
+            out.put("incomplete_recipes", result.incompleteRecipes());
+        }
         return out;
     }
 }

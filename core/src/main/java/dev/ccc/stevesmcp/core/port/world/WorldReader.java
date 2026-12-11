@@ -26,6 +26,10 @@ public interface WorldReader {
                          String gameMode, double health, int food) {
     }
 
+    record OfflinePlayer(String uuid, String dimension, double x, double y, double z, String lastSeen,
+                         Double health, Integer xpLevel, List<Slot> inventory, int enderChestCount) {
+    }
+
     record Effect(String id, int amplifier, int durationTicks) {
     }
 
@@ -73,28 +77,39 @@ public interface WorldReader {
     record IngredientInfo(List<String> items, List<String> tags, int alternatives) {
     }
 
-    record RecipeInfo(String id, String type, List<IngredientInfo> ingredients, String result, int resultCount) {
+    record RecipeInfo(String id, String type, List<IngredientInfo> ingredients, String result, Long resultCount,
+                      boolean resultInferred, boolean ingredientsTruncated) {
+    }
+
+    record RecipePage(Page<RecipeInfo> page, int incompleteRecipes) {
     }
 
     List<PlayerSummary> listPlayers();
 
     PlayerDetail getPlayer(String name);
 
+    default BlockPosition playerPosition(String name) {
+        PlayerSummary p = getPlayer(name).summary();
+        return new BlockPosition(p.dimension(), (int) Math.floor(p.x()), (int) Math.floor(p.y()), (int) Math.floor(p.z()));
+    }
+
+    OfflinePlayer getOfflinePlayer(String nameOrUuid);
+
     PlayerInventory getPlayerInventory(String name, boolean detail);
 
     Page<String> listRegistry(String registry, String search, int offset, int limit);
 
-    WorldState worldState(String dimension);
+    WorldState worldState(String dimension, boolean includeRules);
 
     /** Null when the chunk is not loaded. */
     BlockInfo getBlock(BlockPosition pos);
 
     BlockScan queryBlocks(String dimension, int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
-                          String block, int limit);
+                          String block, int offset, int limit, boolean detail);
 
     /** Null when the chunk of the centre is not loaded. */
-    EntityScan listEntities(BlockPosition center, int radius, String type, int limit);
+    EntityScan listEntities(BlockPosition center, int radius, String type, int offset, int limit);
 
-    /** Every recipe producing {@code item} (optionally of one type), in a stable order. */
-    List<RecipeInfo> recipes(String item, String type);
+    /** A stable page of recipes indexed by output item and optionally filtered by type or serializer. */
+    RecipePage recipes(String item, String type, int offset, int limit);
 }

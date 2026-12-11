@@ -75,11 +75,11 @@ public final class WorldGameTests {
         Map<String, Object> out = call(helper, "query_blocks", box);
         // The box also covers whatever the test area puts around the template (floor, barriers), so only check
         // that the two placed blocks are among the matches, and count gold exactly.
-        helper.assertTrue(out.get("total_matches") instanceof Number n && n.intValue() >= 2,
-                "matches " + out.get("total_matches"));
+        helper.assertTrue(out.get("total") instanceof Number n && n.intValue() >= 2,
+                "matches " + out.get("total"));
         box.put("block", "minecraft:gold_block");
         Map<String, Object> gold = call(helper, "query_blocks", box);
-        helper.assertTrue(Integer.valueOf(1).equals(gold.get("total_matches")), "gold matches " + gold);
+        helper.assertTrue(Integer.valueOf(1).equals(gold.get("total")), "gold matches " + gold);
         helper.succeed();
     }
 
@@ -98,6 +98,59 @@ public final class WorldGameTests {
         helper.assertTrue(out.get("recipes") instanceof List<?> l && !l.isEmpty()
                 && ((Map<?, ?>) l.get(0)).get("type").toString().startsWith("minecraft:crafting"),
                 "no crafting recipe: " + out);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void worldGetRecipesInfersMekanismOutput(GameTestHelper helper) {
+        if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
+            Map<String, Object> out = call(helper, "get_recipes", Map.of("item", "mekanism:enriched_redstone",
+                    "type", "mekanism:enriching", "limit", 200));
+            // Mekanism recipes must be found, whether their result is reported directly or inferred from the codec.
+            helper.assertTrue(out.get("recipes") instanceof List<?> recipes && recipes.stream().anyMatch(row ->
+                    row instanceof Map<?, ?> r && "mekanism:enriching/enriched/redstone".equals(r.get("id"))),
+                    "missing Mekanism recipe: " + out);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void worldReadsOfflinePlayerFile(GameTestHelper helper) throws java.io.IOException {
+        var server = helper.getLevel().getServer();
+        var uuid = java.util.UUID.randomUUID();
+        var dir = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR);
+        java.nio.file.Files.createDirectories(dir);
+        var file = dir.resolve(uuid + ".dat");
+        var data = new net.minecraft.nbt.CompoundTag();
+        var pos = new net.minecraft.nbt.ListTag();
+        for (double coord : new double[]{12.25, 70, -5}) {
+            pos.add(net.minecraft.nbt.DoubleTag.valueOf(coord));
+        }
+        data.put("Pos", pos);
+        data.putString("Dimension", "minecraft:the_nether");
+        data.putFloat("Health", 16);
+        data.putInt("XpLevel", 7);
+        var inv = new net.minecraft.nbt.ListTag();
+        var stack = new net.minecraft.nbt.CompoundTag();
+        stack.putByte("Slot", (byte) 4);
+        stack.putString("id", "minecraft:diamond");
+        stack.putInt("count", 32);
+        inv.add(stack);
+        data.put("Inventory", inv);
+        data.put("EnderItems", inv.copy());
+        try {
+            net.minecraft.nbt.NbtIo.writeCompressed(data, file);
+            String seen = java.nio.file.Files.getLastModifiedTime(file).toInstant().toString();
+            Map<String, Object> out = call(helper, "get_offline_player", Map.of("player", uuid.toString()));
+            helper.assertTrue(uuid.toString().equals(out.get("uuid")) && seen.equals(out.get("last_seen"))
+                    && "minecraft:the_nether".equals(out.get("dimension")) && Double.valueOf(12.25).equals(out.get("x"))
+                    && Integer.valueOf(7).equals(out.get("xp_level")) && Integer.valueOf(1).equals(out.get("ender_chest_count"))
+                    && out.get("inventory") instanceof List<?> rows && rows.size() == 1
+                    && rows.getFirst() instanceof Map<?, ?> row && "minecraft:diamond".equals(row.get("item"))
+                    && Long.valueOf(32).equals(row.get("count")), "offline playerdata mismatch: " + out);
+        } finally {
+            java.nio.file.Files.deleteIfExists(file);
+        }
         helper.succeed();
     }
 

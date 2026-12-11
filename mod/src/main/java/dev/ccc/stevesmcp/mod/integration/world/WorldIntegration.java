@@ -10,7 +10,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.ServerChatEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.AdvancementEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -22,6 +24,8 @@ public final class WorldIntegration implements Integration {
     /** Listeners are registered once per JVM; the buffer they feed is replaced at each server start. */
     private static volatile EventBuffer current = new EventBuffer();
     private static boolean registered;
+    private static MinecraftServer recipeServer;
+    private static RecipeIndex recipes;
 
     @Override
     public @Nullable String requiredModId() {
@@ -34,7 +38,14 @@ public final class WorldIntegration implements Integration {
         current = buffer;
         registerListeners();
         Path log = FMLPaths.GAMEDIR.get().resolve("logs").resolve("latest.log");
-        return new WorldTools(new NeoForgeWorldReader(server), buffer, new LogTail(log));
+        // Production creation is called from ServerStartedEvent, after recipes and tags are ready.
+        if (recipeServer != server) {
+            RecipeIndex index = new RecipeIndex();
+            index.rebuild(server);
+            recipes = index;
+            recipeServer = server;
+        }
+        return new WorldTools(new NeoForgeWorldReader(server, recipes), buffer, new LogTail(log));
     }
 
     private static synchronized void registerListeners() {
@@ -47,6 +58,23 @@ public final class WorldIntegration implements Integration {
         NeoForge.EVENT_BUS.addListener(WorldIntegration::onLeave);
         NeoForge.EVENT_BUS.addListener(WorldIntegration::onDeath);
         NeoForge.EVENT_BUS.addListener(WorldIntegration::onAdvancement);
+        NeoForge.EVENT_BUS.addListener(WorldIntegration::onDatapackSync);
+        NeoForge.EVENT_BUS.addListener(WorldIntegration::onStopped);
+    }
+
+    private static void onDatapackSync(OnDatapackSyncEvent event) {
+        // In NeoForge 21.1 this also fires for individual player joins. Null means the post-reload
+        // broadcast: PlayerList.reloadResources posts it after MinecraftServer installs the new resources.
+        if (event.getPlayer() == null && event.getPlayerList().getServer() == recipeServer) {
+            recipes.rebuild(recipeServer);
+        }
+    }
+
+    private static void onStopped(ServerStoppedEvent event) {
+        if (event.getServer() == recipeServer) {
+            recipeServer = null;
+            recipes = null;
+        }
     }
 
     private static void onChat(ServerChatEvent event) {

@@ -12,8 +12,13 @@ public interface ToolGroup {
 
     List<ToolDescriptor> tools();
 
+    /** Opt out only for bounded, thread-safe tools that do not access live game state. */
+    default boolean needsGameThread(String toolName) {
+        return true;
+    }
+
     /**
-     * Called on the game thread with checked args; returns the JSON answer (maps, lists, strings, numbers,
+     * Called on the game thread by default, with checked args; returns the JSON answer (maps, lists, strings, numbers,
      * booleans). Throw {@link ToolArgException} for bad input, {@link ToolNotAvailableException} for e.g. 'no AE2
      * network at that position', which becomes an isError result with its message.
      */

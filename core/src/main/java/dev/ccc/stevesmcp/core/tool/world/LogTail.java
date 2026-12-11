@@ -1,6 +1,7 @@
 // Adapted from aomarai/minecraft-mcp (MIT), core/.../FileLogReader.java and LogRedaction.java
 package dev.ccc.stevesmcp.core.tool.world;
 
+import dev.ccc.stevesmcp.core.text.UntrustedText;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
@@ -24,22 +25,49 @@ public final class LogTail {
     private static final Pattern IPV6 = Pattern.compile(
             "(?<![\\w:.])(?:\\[" + V6 + "\\](?::[0-9]{1,5})?|" + V6 + ")(?![\\w:.])");
 
+    // CSI (including colours), OSC/control strings, and simple ESC sequences.
+    private static final Pattern ANSI = Pattern.compile(
+            "(?:\\x1b\\[|\\x9b)[0-?]*+[ -/]*+[@-~]"
+            + "|(?:\\x1b[\\]PX^_]|[\\x90\\x98\\x9d-\\x9f])[^\\x07\\x1b\\x9c]*+(?:\\x07|\\x1b\\\\|\\x9c|$)"
+            + "|\\x1b[ -/]*+[0-~]");
+    private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cf}\\u034f\\ufe00-\\ufe0f\\x{e0100}-\\x{e01ef}]");
+    private static final Pattern WEBHOOK = Pattern.compile(
+            "(?i)(?:https?://)?(?:(?:www|canary|ptb)\\.)?discord(?:app)?\\.com/api(?:/v[0-9]+)?/webhooks/\\S*");
+    private static final Pattern JDBC = Pattern.compile("(?i)\\bjdbc:[^\\s\"']+");
+    private static final Pattern USERINFO = Pattern.compile("(?i)(://)[^/@\\s\"'<>]+@", Pattern.UNICODE_CHARACTER_CLASS);
+    private static final Pattern SECRET = Pattern.compile(
+            "(?i)(?<![\\p{L}\\p{N}])((?:token|password|passwd|secret|(?:api[_-]?)?key|authorization)[\"']?)"
+            + "\\s*[:=]\\s*(?:\"(?:\\\\.|[^\"\\\\])*+(?:\"|$)|'(?:\\\\.|[^'\\\\])*+(?:'|$)"
+            + "|(?:(?:Bearer|Basic)\\s+)?[^\\s&;,\"'<>]*)");
+    private static final Pattern HOME = Pattern.compile(
+            "(?i)(?:[a-z]:[/\\\\]users[/\\\\]|(?<![\\w/])/(?:home|Users)/)[^/\\\\\\s\"'<>:]+");
+
     private final Path file;
 
     public LogTail(Path file) {
         this.file = file;
     }
 
-    /** Masks IPv4 and IPv6 addresses and cuts the line at {@value #MAX_LINE} characters. */
+    /** Masks common secrets and IPs before applying the Unicode-safe line limit. */
     public static String redact(String line) {
-        String masked = IPV4.matcher(IPV6.matcher(line).replaceAll(IP)).replaceAll(IP);
-        return masked.length() > MAX_LINE ? masked.substring(0, MAX_LINE) + "..." : masked;
+        String masked = INVISIBLE.matcher(ANSI.matcher(line).replaceAll("")).replaceAll("");
+        masked = JDBC.matcher(masked).replaceAll("[jdbc]");
+        masked = WEBHOOK.matcher(masked).replaceAll("[webhook]");
+        masked = USERINFO.matcher(masked).replaceAll("$1[redacted]@");
+        masked = SECRET.matcher(masked).replaceAll("$1=[redacted]");
+        masked = HOME.matcher(masked).replaceAll("~");
+        masked = IPV4.matcher(IPV6.matcher(masked).replaceAll(IP)).replaceAll(IP);
+        masked = masked.strip();
+        int limit = masked.codePointCount(0, masked.length()) > MAX_LINE ? MAX_LINE - 3 : MAX_LINE;
+        return UntrustedText.clean(masked, limit);
     }
 
+    record Tail(List<String> lines, boolean byteLimit) {}
+
     /** All whole lines in the last {@value #MAX_BYTES} bytes, oldest first, not redacted. */
-    public List<String> lastLines() throws IOException {
+    Tail lastLines() throws IOException {
         if (!Files.isRegularFile(file)) {
-            return List.of();
+            return new Tail(List.of(), false);
         }
         try (RandomAccessFile log = new RandomAccessFile(file.toFile(), "r")) {
             long length = log.length();
@@ -48,7 +76,7 @@ public final class LogTail {
             log.seek(start);
             log.readFully(bytes);
             List<String> all = new String(bytes, StandardCharsets.UTF_8).lines().toList();
-            return start > 0 && !all.isEmpty() ? all.subList(1, all.size()) : all;
+            return new Tail(start > 0 && !all.isEmpty() ? all.subList(1, all.size()) : all, start > 0);
         }
     }
 }

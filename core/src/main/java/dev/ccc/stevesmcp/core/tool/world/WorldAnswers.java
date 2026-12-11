@@ -17,12 +17,12 @@ final class WorldAnswers {
     private WorldAnswers() {
     }
 
-    /** {@code item, count}, plus {@code name} + {@code untrusted} for a custom name, plus {@code components}. */
+    /** {@code item, count, kind}, plus a cleaned custom name and component summary when present. */
     static Map<String, Object> stack(WorldReader.StackInfo s) {
         Map<String, Object> out = Answers.stack(s.item(), s.count());
+        out.put("kind", "item");
         if (s.name() != null && !s.name().isBlank()) {
             out.put("name", UntrustedText.clean(s.name(), MAX_NAME));
-            out.put("untrusted", true);
         }
         if (s.components() != null && !s.components().isEmpty()) {
             out.put("components", s.components());
@@ -74,7 +74,7 @@ final class WorldAnswers {
 
     static Map<String, Object> playerSummary(WorldReader.PlayerSummary p) {
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("name", p.name());
+        out.put("name", UntrustedText.clean(p.name(), MAX_NAME));
         out.put("uuid", p.uuid());
         out.put("dimension", p.dimension());
         out.put("x", round(p.x()));
@@ -88,6 +88,7 @@ final class WorldAnswers {
 
     static Map<String, Object> playerDetail(WorldReader.PlayerDetail d) {
         Map<String, Object> out = playerSummary(d.summary());
+        out.put("untrusted", true);
         out.put("xp_level", d.xpLevel());
         List<Map<String, Object>> effects = new ArrayList<>();
         for (WorldReader.Effect e : d.effects()) {
@@ -108,6 +109,29 @@ final class WorldAnswers {
             s.put("z", d.spawn().z());
             out.put("spawn", s);
         }
+        return out;
+    }
+
+    static Map<String, Object> offlinePlayer(WorldReader.OfflinePlayer p) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("uuid", p.uuid());
+        out.put("dimension", p.dimension());
+        out.put("x", round(p.x()));
+        out.put("y", round(p.y()));
+        out.put("z", round(p.z()));
+        out.put("last_seen", p.lastSeen());
+        out.put("health", p.health() == null ? null : round(p.health()));
+        out.put("xp_level", p.xpLevel());
+        var top = p.inventory().stream().sorted(java.util.Comparator
+                .comparingLong((WorldReader.Slot s) -> s.stack().count()).reversed()
+                .thenComparing(s -> s.stack().item()).thenComparingInt(WorldReader.Slot::slot)).limit(20).toList();
+        out.put("inventory", slots(top));
+        out.put("inventory_total", p.inventory().size());
+        if (p.inventory().size() > top.size()) {
+            out.put("inventory_truncated", true);
+        }
+        out.put("ender_chest_count", p.enderChestCount());
+        out.put("untrusted", anyUntrusted(List.of(top)));
         return out;
     }
 

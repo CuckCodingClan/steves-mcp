@@ -58,7 +58,10 @@ public final class ToolDispatcher {
         }
         try {
             ToolArgs checked = ToolArgs.of(args, tool);
-            Map<String, Object> answer = gameThread.call(() -> run(tool, checked), timeout);
+            ToolGroup group = catalog.groupFor(tool.name())
+                    .orElseThrow(() -> new IllegalStateException("no tool group for " + tool.name()));
+            Map<String, Object> answer = group.needsGameThread(tool.name())
+                    ? gameThread.call(() -> run(group, tool, checked), timeout) : run(group, tool, checked);
             String json = McpJsonDefaults.getMapper().writeValueAsString(answer);
             return finish(tool, args, start, AuditEntry.OK, json, false, remote, session);
         } catch (ToolArgException | ToolNotAvailableException e) {
@@ -92,10 +95,8 @@ public final class ToolDispatcher {
         return McpSchema.CallToolResult.builder().addTextContent(text).isError(isError).build();
     }
 
-    /** Runs on the game thread. */
-    private Map<String, Object> run(ToolDescriptor tool, ToolArgs args) {
-        ToolGroup group = catalog.groupFor(tool.name())
-                .orElseThrow(() -> new IllegalStateException("no tool group for " + tool.name()));
+    /** Runs on the game thread unless the group explicitly opts this tool out. */
+    private Map<String, Object> run(ToolGroup group, ToolDescriptor tool, ToolArgs args) {
         Skipped.take(); // start this call at 0
         Map<String, Object> answer = group.call(tool.name(), args);
         int skipped = Skipped.take();
