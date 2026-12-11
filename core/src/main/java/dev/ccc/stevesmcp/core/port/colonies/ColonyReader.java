@@ -13,8 +13,8 @@ import java.util.Optional;
  */
 public interface ColonyReader {
 
-    /** All colonies in all dimensions, ordered by id. */
-    List<ColonySummary> colonies();
+    /** Existing colonies, by dimension then id, filtered by an exact case-insensitive owner name if supplied. */
+    Page<ColonySummary> colonies(String owner, int offset, int limit);
 
     ColonyOverview overview(ColonyKey colony);
 
@@ -22,7 +22,7 @@ public interface ColonyReader {
      * @param jobFilter lower-case text; empty means no filter. A citizen matches when its job id contains the
      *                  text (so {@code builder} and {@code minecolonies:builder} both work).
      */
-    Page<CitizenInfo> citizens(ColonyKey colony, String jobFilter, int offset, int limit);
+    Page<CitizenInfo> citizens(ColonyKey colony, String jobFilter, boolean detail, int offset, int limit);
 
     /** @param typeFilter lower-case text; empty means no filter. Matches when the building type id contains it. */
     Page<BuildingInfo> buildings(ColonyKey colony, String typeFilter, int offset, int limit);
@@ -30,10 +30,16 @@ public interface ColonyReader {
     /** The building whose hut block is at the position, or empty. */
     Optional<BuildingDetail> building(ColonyKey colony, int x, int y, int z);
 
-    /** Every request the colony's request manager holds, in a stable order. */
-    List<RequestInfo> requests(ColonyKey colony);
+    int MAX_REQUEST_STACKS = 10;
+    int MAX_BUILDING_REQUESTS = 20;
 
-    List<WorkOrderInfo> workOrders(ColonyKey colony);
+    /** Stable page of requests; null phase means all states. */
+    RequestPage<RequestInfo> requests(ColonyKey colony, Phase phase, int offset, int limit);
+
+    /** Stable page of item totals across matching nonterminal requests, not just the first request page. */
+    RequestPage<ItemCount> requestedItems(ColonyKey colony, Phase phase, int offset, int limit);
+
+    Page<WorkOrderInfo> workOrders(ColonyKey colony, int offset, int limit);
 
     ResearchStatus research(ColonyKey colony);
 
@@ -44,7 +50,14 @@ public interface ColonyReader {
     record Pos(int x, int y, int z) {
     }
 
-    record ItemCount(String item, long count) {
+    record ItemCount(String item, long count, String name) {
+        public ItemCount(String item, long count) {
+            this(item, count, null);
+        }
+    }
+
+    /** A cut request scan or unavailable read-only source can make totals partial. */
+    record RequestPage<T>(Page<T> page, String truncatedReason, int ungroupedRequests) {
     }
 
     record ColonySummary(int id, String name, String dimension, Pos townHall, String owner, int citizens,
@@ -57,7 +70,8 @@ public interface ColonyReader {
 
     record ColonyOverview(ColonySummary summary, int maxCitizens, String stylePack, boolean active,
                           boolean underAttack, boolean raided, int day, List<HappinessFactor> happinessFactors,
-                          int buildings, int openRequests, int workOrders, List<ResearchInfo> researchInProgress) {
+                          int buildings, Integer openRequests, String requestTruncatedReason,
+                          int workOrders, List<ResearchInfo> researchInProgress) {
     }
 
     /**
@@ -76,21 +90,13 @@ public interface ColonyReader {
     record Worker(int id, String name) {
     }
 
-    /**
-     * @param damaged null when MineColonies exposes no such flag
-     */
     record BuildingInfo(String type, String schematic, String name, int level, int maxLevel, Pos position,
-                        String style, List<Worker> workers, boolean built, boolean upgrading, Boolean damaged) {
+                        String style, List<Worker> workers, boolean built, boolean upgrading) {
     }
 
-    /**
-     * @param settings      null when the settings cannot be read
-     * @param storedItems   items in the racks, summed by item id, largest first
-     * @param racks         number of rack positions of the building
-     * @param racksUnloaded racks whose chunk is not loaded (their items are missing from {@code storedItems})
-     */
-    record BuildingDetail(BuildingInfo info, java.util.Map<String, String> settings, List<ItemCount> storedItems,
-                          int racks, int racksUnloaded, List<RequestInfo> openRequests) {
+    /** {@code racksUnloaded} counts only the {@code racksScanned} positions examined. */
+    record BuildingDetail(BuildingInfo info, List<ItemCount> storedItems, int racks, int racksScanned,
+                          int racksUnloaded, int racksMissing, RequestPage<RequestInfo> openRequests) {
     }
 
     enum Phase { OPEN, IN_PROGRESS, DONE }
@@ -102,11 +108,12 @@ public interface ColonyReader {
      * @param requesterPos    where the requester is, null if unknown
      * @param requesterBuilding building type id when the requester is a building of the colony, else null
      * @param description     short display text of the request
-     * @param items           the stacks that would satisfy it (display stacks)
+     * @param items           explicit stack or stack alternatives (not registry-wide examples)
      * @param amount          requested amount, 0 when the request has no count
      */
     record RequestInfo(String id, String state, Phase phase, String kind, String requester, Pos requesterPos,
-                       String requesterBuilding, String description, List<ItemCount> items, long amount) {
+                       String requesterDimension, String requesterBuilding, String description, String tag,
+                       List<ItemCount> items, long amount, boolean itemsTruncated) {
     }
 
     /**

@@ -32,11 +32,11 @@ final class ColonyLookup {
         for (ServerLevel level : server.getAllLevels()) {
             IServerColonySaveData data = IServerColonySaveData.getSaveData(level);
             if (data != null) {
-                List<IColony> list = new ArrayList<>(data.getColonies());
-                list.sort(Comparator.comparingInt(IColony::getID));
-                out.addAll(list);
+                out.addAll(data.getColonies());
             }
         }
+        out.sort(Comparator.comparing((IColony c) -> c.getDimension().location().toString())
+                .thenComparingInt(IColony::getID));
         return out;
     }
 

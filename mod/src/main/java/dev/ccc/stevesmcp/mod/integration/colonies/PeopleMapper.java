@@ -31,23 +31,25 @@ final class PeopleMapper {
         return entry == null ? Ids.UNREGISTERED + c.getJob().getClass().getName() : Ids.text(entry.getKey());
     }
 
-    static CitizenInfo citizen(IColony colony, ICitizenData c) {
+    static CitizenInfo citizen(IColony colony, ICitizenData c, boolean detail) {
         IBuilding work = c.getWorkBuilding();
-        IBuilding home = c.getHomeBuilding();
+        IBuilding home = detail ? c.getHomeBuilding() : null;
         Map<String, Integer> skills = new LinkedHashMap<>();
-        for (Skill s : Skill.values()) {
-            skills.put(s.name(), c.getCitizenSkillHandler().getLevel(s));
+        if (detail) {
+            for (Skill s : Skill.values()) {
+                skills.put(s.name(), c.getCitizenSkillHandler().getLevel(s));
+            }
         }
         // Health lives on the entity only; null when the citizen is not loaded.
-        Float health = c.getEntity().map(e -> (Float) e.getHealth()).orElse(null);
+        Float health = detail ? c.getEntity().map(e -> (Float) e.getHealth()).orElse(null) : null;
         VisibleCitizenStatus status = c.getStatus();
-        return new CitizenInfo(c.getId(), c.getName(), c.isFemale(), c.isChild(), jobId(c),
+        return new CitizenInfo(c.getId(), c.getName(), detail && c.isFemale(), detail && c.isChild(), jobId(c),
                 work == null ? null : Mc.buildingType(work),
-                work == null ? null : Mc.pos(work.getID()), home == null ? null : Mc.pos(home.getID()), skills,
-                c.getCitizenHappinessHandler().getHappiness(colony, c), health, c.getSaturation(),
+                !detail || work == null ? null : Mc.pos(work.getID()), home == null ? null : Mc.pos(home.getID()), skills,
+                c.getCitizenHappinessHandler().getHappiness(colony, c), health, detail ? c.getSaturation() : 0,
                 status == null ? null : status.getTranslationKey(),
                 c.getJobStatus() == null ? null : c.getJobStatus().name(),
-                c.getCitizenDiseaseHandler().isSick(), c.isAsleep(), Mc.pos(c.getLastPosition()));
+                c.getCitizenDiseaseHandler().isSick(), detail && c.isAsleep(), detail ? Mc.pos(c.getLastPosition()) : null);
     }
 
     static BuildingInfo building(IColony colony, IBuilding b) {
@@ -58,7 +60,7 @@ final class PeopleMapper {
         workers.sort((x, y) -> Integer.compare(x.id(), y.id()));
         return new BuildingInfo(Mc.buildingType(b), b.getSchematicName(),
                 b.getCustomName(), b.getBuildingLevel(), b.getMaxBuildingLevel(), Mc.pos(b.getID()),
-                b.getStructurePack(), workers, b.isBuilt(), upgrading(colony, b), null);
+                b.getStructurePack(), workers, b.isBuilt(), upgrading(colony, b));
     }
 
     /** An upgrade work order exists for the hut. (MineColonies has no "upgrading" flag; this is the closest.) */

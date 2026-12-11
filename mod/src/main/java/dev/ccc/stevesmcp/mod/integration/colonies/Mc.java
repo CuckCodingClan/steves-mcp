@@ -47,13 +47,4 @@ final class Mc {
         return out;
     }
 
-    static List<ItemCount> stacks(List<ItemStack> stacks) {
-        Map<String, Long> sums = new LinkedHashMap<>();
-        for (ItemStack s : stacks) {
-            add(sums, s);
-        }
-        List<ItemCount> out = new ArrayList<>();
-        sums.forEach((item, count) -> out.add(new ItemCount(item, count)));
-        return out;
-    }
 }
