@@ -172,7 +172,7 @@ final class MineColoniesReader implements ColonyReader {
         ServerLevel level = lookup.level(c);
         Map<String, Long> sums = new LinkedHashMap<>();
         var racks = b.getContainers().stream().filter(p -> !p.equals(b.getID())).distinct()
-                .sorted(Comparator.comparingInt(BlockPos::getX).thenComparingInt(BlockPos::getY)
+                .sorted(Comparator.<BlockPos>comparingInt(BlockPos::getX).thenComparingInt(BlockPos::getY)
                         .thenComparingInt(BlockPos::getZ)).toList();
         int scanned = Math.min(racks.size(), MAX_RACKS);
         int unloaded = 0;
