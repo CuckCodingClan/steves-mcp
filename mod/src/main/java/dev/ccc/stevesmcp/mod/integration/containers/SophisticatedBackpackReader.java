@@ -5,21 +5,20 @@ import dev.ccc.stevesmcp.core.port.containers.ContainerReader;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem;
-import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper;
-import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.IBackpackWrapper;
+import net.p3pp3rf1y.sophisticatedbackpacks.init.ModDataComponents;
+import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
 import net.p3pp3rf1y.sophisticatedcore.inventory.InventoryHandler;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeHandler;
 
-/**
- * Reads Sophisticated Backpacks of an online player. Only reached when sophisticatedbackpacks is loaded. A backpack
- * without a contents UUID is reported as not opened and its wrapper's inventory is never touched, because that would
- * create saved data.
- */
+/** Reads persisted Backpack inventory and upgrades without constructing a live item wrapper. */
 public final class SophisticatedBackpackReader implements BackpackReader {
 
     private final MinecraftServer server;
@@ -32,7 +31,7 @@ public final class SophisticatedBackpackReader implements BackpackReader {
     public List<Backpack> find(String player, Integer inventorySlot, boolean full) {
         ServerPlayer p = server.getPlayerList().getPlayerByName(player);
         if (p == null) {
-            throw new ToolNotAvailableException("player is not online: " + player);
+            throw new ToolNotAvailableException("player is not online: " + player + "; use list_players");
         }
         List<Backpack> out = new ArrayList<>();
         int size = p.getInventory().getContainerSize();
@@ -54,28 +53,40 @@ public final class SophisticatedBackpackReader implements BackpackReader {
         return out;
     }
 
-    private static Backpack describe(String location, int slot, ItemStack stack, boolean full) {
+    Backpack describe(String location, int slot, ItemStack stack, boolean full) {
         String item = ItemViews.itemId(stack);
         try {
-            IBackpackWrapper wrapper = BackpackWrapper.fromStack(stack);
-            // Absent UUID: never opened, no stored contents. Do not call the inventory methods (they would create it).
-            if (wrapper.getContentsUuid().isEmpty()) {
+            UUID uuid = stack.get(ModCoreDataComponents.STORAGE_UUID);
+            if (uuid == null) {
                 return new Backpack(location, slot, item, false, 0, List.of(), List.of(), false, null);
             }
-            InventoryHandler inv = wrapper.getInventoryHandler();
-            ItemViews.Result stacks = ItemViews.read(inv, MAX_STACKS, full);
-            List<UpgradeView> upgrades = new ArrayList<>();
-            UpgradeHandler up = wrapper.getUpgradeHandler();
-            for (int i = 0; i < up.getSlots(); i++) {
-                ItemStack u = up.getStackInSlot(i);
-                if (!u.isEmpty()) {
-                    upgrades.add(new UpgradeView(i, ItemViews.itemId(u), null));
-                }
+            CompoundTag contents = BackpackContents.get(server, uuid);
+            if (contents == null) {
+                return new Backpack(location, slot, item, true, 0, List.of(), List.of(), false,
+                        "backpack contents missing");
             }
-            return new Backpack(location, slot, item, true, inv.getSlots(), stacks.stacks(), upgrades,
-                    stacks.cut(), null);
-        } catch (RuntimeException | LinkageError e) {
-            // For example a linked backpack whose endpoint is gone.
+            var backpack = (BackpackItem) stack.getItem();
+            int baseSlots = Math.max(backpack.getNumberOfSlots(),
+                    stack.getOrDefault(ModCoreDataComponents.NUMBER_OF_INVENTORY_SLOTS, 0));
+            int width = baseSlots <= 81 ? 9 : 12;
+            int rows = (int) Math.ceil((double) baseSlots / width);
+            int columns = Math.clamp(stack.getOrDefault(ModDataComponents.COLUMNS_TAKEN, 0), 0, width);
+            var inventory = contents.getCompound(InventoryHandler.INVENTORY_TAG);
+            int slots = inventory.contains("Size", Tag.TAG_INT) ? inventory.getInt("Size") : baseSlots - rows * columns;
+            slots = Math.max(slots, 0);
+            var stored = BackpackContents.stacks(inventory, Math.min(slots, MAX_STACKS), true, server.registryAccess());
+            List<ContainerReader.StackView> stacks = new ArrayList<>();
+            // Live slot limits are intentionally not queried; the persisted count remains exact.
+            stored.forEach((index, s) -> stacks.add(ItemViews.stackView(index, s, 0, full)));
+
+            var upgrades = new ArrayList<UpgradeView>();
+            int upgradeSlots = Math.max(backpack.getNumberOfUpgradeSlots(),
+                    stack.getOrDefault(ModCoreDataComponents.NUMBER_OF_UPGRADE_SLOTS, 0));
+            BackpackContents.stacks(contents.getCompound(UpgradeHandler.UPGRADE_INVENTORY_TAG),
+                            upgradeSlots, false, server.registryAccess())
+                    .forEach((index, upgrade) -> upgrades.add(new UpgradeView(index, ItemViews.itemId(upgrade), null)));
+            return new Backpack(location, slot, item, true, slots, stacks, upgrades, slots > MAX_STACKS, null);
+        } catch (IllegalAccessException | RuntimeException | LinkageError e) {
             return new Backpack(location, slot, item, false, 0, List.of(), List.of(), false,
                     "could not read this backpack: " + e.getClass().getSimpleName());
         }

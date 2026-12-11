@@ -11,13 +11,16 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -62,13 +65,33 @@ public final class ContainersGameTests {
         Map<String, Object> out = call(helper, ContainersTools.READ_CONTAINER, at(helper, rel));
         helper.assertTrue(Boolean.TRUE.equals(out.get("loaded")), "loaded");
         helper.assertTrue("minecraft:chest".equals(out.get("block")), "block id " + out.get("block"));
-        helper.assertTrue(Integer.valueOf(3).equals(out.get("stacks_total")), "3 stacks, got " + out.get("stacks_total"));
+        helper.assertTrue(Integer.valueOf(3).equals(out.get("total")), "3 stacks, got " + out.get("total"));
         helper.assertTrue(Integer.valueOf(27).equals(out.get("slots")), "27 slots, got " + out.get("slots"));
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> stacks = (List<Map<String, Object>>) out.get("stacks");
         helper.assertTrue("minecraft:diamond".equals(stacks.get(0).get("item"))
                 && Long.valueOf(7).equals(stacks.get(0).get("count")), "first stack " + stacks.get(0));
         helper.assertTrue(Integer.valueOf(26).equals(stacks.get(2).get("slot")), "last slot " + stacks.get(2));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void unopenedChestLootIsNotGenerated(GameTestHelper helper) {
+        BlockPos rel = new BlockPos(1, 2, 1);
+        helper.setBlock(rel, Blocks.CHEST);
+        var chest = (RandomizableContainerBlockEntity) helper.getBlockEntity(rel);
+        var loot = ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.parse("minecraft:chests/simple_dungeon"));
+        chest.setLootTable(loot);
+
+        var direct = call(helper, ContainersTools.READ_CONTAINER, at(helper, rel));
+        helper.assertTrue(Boolean.TRUE.equals(direct.get("loot_not_generated")), "pending loot: " + direct);
+        helper.assertTrue(!direct.containsKey("stacks"), "contents must not be read: " + direct);
+        helper.assertTrue(loot.equals(chest.getLootTable()), "read_container cleared the loot table");
+
+        var scan = call(helper, ContainersTools.FIND_ITEM,
+                at(helper, rel, "item", "minecraft:diamond", "radius", 1));
+        helper.assertTrue(Integer.valueOf(1).equals(scan.get("loot_not_generated")), "scan did not report loot: " + scan);
+        helper.assertTrue(loot.equals(chest.getLootTable()), "find_item cleared the loot table");
         helper.succeed();
     }
 
@@ -137,6 +160,24 @@ public final class ContainersGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void placedBackpackIsNotRead(GameTestHelper helper) {
+        if (!ModList.get().isLoaded("sophisticatedbackpacks")) {
+            helper.succeed();
+            return;
+        }
+        BlockPos rel = new BlockPos(1, 2, 1);
+        var block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("sophisticatedbackpacks:iron_backpack"));
+        helper.assertTrue(block != Blocks.AIR, "expected the iron backpack block");
+        helper.setBlock(rel, block);
+        var direct = call(helper, ContainersTools.READ_CONTAINER, at(helper, rel));
+        helper.assertTrue(Boolean.TRUE.equals(direct.get("backpack_block")), "placed backpack: " + direct);
+        helper.assertTrue(!direct.containsKey("stacks"), "placed backpack inventories must not be read");
+        var scan = call(helper, ContainersTools.FIND_CONTAINERS, at(helper, rel, "radius", 1));
+        helper.assertTrue(Integer.valueOf(1).equals(scan.get("backpack_block")), "scan did not skip backpack: " + scan);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void sophisticatedChestViaCapability(GameTestHelper helper) {
         if (!ModList.get().isLoaded("sophisticatedstorage")) {
             helper.succeed();
@@ -157,7 +198,7 @@ public final class ContainersGameTests {
         handler.insertItem(0, new ItemStack(Items.EMERALD, 12), false);
         Map<String, Object> out = call(helper, ContainersTools.READ_CONTAINER, at(helper, rel));
         helper.assertTrue("sophisticatedstorage:chest".equals(out.get("block")), "block " + out.get("block"));
-        helper.assertTrue(Integer.valueOf(1).equals(out.get("stacks_total")), "one stack, got " + out);
+        helper.assertTrue(Integer.valueOf(1).equals(out.get("total")), "one stack, got " + out);
         helper.succeed();
     }
 }

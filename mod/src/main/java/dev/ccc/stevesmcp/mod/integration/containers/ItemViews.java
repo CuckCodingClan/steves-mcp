@@ -42,13 +42,17 @@ public final class ItemViews {
                 }
                 used++;
                 int limit = handler.getSlotLimit(i);
-                out.add(new ContainerReader.StackView(i, itemId(stack), stack.getCount(),
-                        limit > 64 ? limit : 0, full ? customName(stack) : null));
+                out.add(stackView(i, stack, limit, full));
             } catch (RuntimeException | LinkageError e) {
                 Skipped.one(e);
             }
         }
         return new Result(out, used, slots > n);
+    }
+
+    static ContainerReader.StackView stackView(int slot, ItemStack stack, int limit, boolean full) {
+        return new ContainerReader.StackView(slot, itemId(stack), stack.getCount(),
+                limit > 64 ? limit : 0, full ? customName(stack) : null);
     }
 
     private static @Nullable String customName(ItemStack stack) {

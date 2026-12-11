@@ -9,9 +9,13 @@ import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
 import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -24,10 +28,8 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.energy.IEnergyStorage;
@@ -36,8 +38,7 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.IItemHandler;
 
 /**
- * Reads containers through NeoForge capabilities only. Never calls insert or extract, never loads a chunk
- * ({@code isLoaded} before every lookup, {@code getChunkNow} for scans), never touches mod classes.
+ * Reads through NeoForge capabilities only, with preflight checks for known side effects and unloaded neighbours.
  */
 public final class NeoForgeContainerReader implements ContainerReader {
 
@@ -50,21 +51,48 @@ public final class NeoForgeContainerReader implements ContainerReader {
     static ServerLevel level(MinecraftServer server, String dimension) {
         ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(dimension)));
         if (level == null) {
-            throw new ToolNotAvailableException("unknown dimension: " + dimension);
+            throw new ToolNotAvailableException("unknown dimension: " + dimension + "; see server_info");
         }
         return level;
+    }
+
+    @Override
+    public BlockPosition playerPosition(String player) {
+        var online = server.getPlayerList().getPlayerByName(player);
+        if (online == null) {
+            throw new ToolNotAvailableException("player is not online: " + player + "; use list_players");
+        }
+        BlockPos pos = online.blockPosition();
+        return new BlockPosition(online.level().dimension().location().toString(), pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    private static LevelChunk loadedChunk(ServerLevel level, BlockPos pos) {
+        if (level.isOutsideBuildHeight(pos)) {
+            throw new ToolArgException("y is outside the build height in that dimension");
+        }
+        return level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+    }
+
+    private static int guardRadius(String blockId) {
+        return blockId.startsWith("create:") ? 2 : 1;
     }
 
     @Override
     public Read read(BlockPosition p, String sideName, boolean full) {
         ServerLevel level = level(server, p.dimension());
         BlockPos pos = new BlockPos(p.x(), p.y(), p.z());
-        if (!level.isLoaded(pos)) {
+        LevelChunk chunk = loadedChunk(level, pos);
+        if (chunk == null) {
             return Read.notLoaded();
         }
-        BlockState state = level.getBlockState(pos);
-        BlockEntity be = level.getBlockEntity(pos);
+        BlockState state = chunk.getBlockState(pos);
+        BlockEntity be = chunk.getBlockEntities().get(pos);
         String blockId = Ids.id(BuiltInRegistries.BLOCK, state.getBlock());
+        Unread unread = ContainerReadGuard.check(level, be, blockId, ContainerReadGuard.chestPartner(pos, state),
+                () -> ContainerReadGuard.neighboursLoaded(level, pos.getX() >> 4, pos.getZ() >> 4, guardRadius(blockId)));
+        if (unread != null) {
+            return Read.unread(blockId, unread);
+        }
         Direction side = sideName == null ? null : Direction.byName(sideName);
         String usedSide = sideName;
         IItemHandler items = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, be, side);
@@ -109,84 +137,99 @@ public final class NeoForgeContainerReader implements ContainerReader {
     public Scan scan(BlockPosition c, int radius, ItemQuery query) {
         ServerLevel level = level(server, c.dimension());
         BlockPos center = new BlockPos(c.x(), c.y(), c.z());
-        if (!level.isLoaded(center)) {
+        if (loadedChunk(level, center) == null) {
             return Scan.notLoaded();
         }
         Matcher matcher = matcher(query);
-        int minCx = (c.x() - radius) >> 4;
-        int maxCx = (c.x() + radius) >> 4;
-        int minCz = (c.z() - radius) >> 4;
-        int maxCz = (c.z() + radius) >> 4;
-        List<ChunkPos> chunks = new ArrayList<>();
-        for (int cx = minCx; cx <= maxCx; cx++) {
-            for (int cz = minCz; cz <= maxCz; cz++) {
-                chunks.add(new ChunkPos(cx, cz));
-            }
-        }
-        // Nearest chunks first, so when the cap cuts the scan it drops the far ones.
-        ChunkPos home = new ChunkPos(center);
-        chunks.sort(Comparator.comparingLong(cp -> (long) (cp.x - home.x) * (cp.x - home.x)
-                + (long) (cp.z - home.z) * (cp.z - home.z)));
-        double r2 = (double) radius * radius;
+        List<Candidate> candidates = candidates(level, center, radius);
+        int scanned = Math.min(candidates.size(), MAX_BLOCK_ENTITIES);
         List<Hit> hits = new ArrayList<>();
         Map<Object, Boolean> seen = new IdentityHashMap<>();
-        int scanned = 0;
-        boolean truncated = false;
-        outer:
-        for (ChunkPos cp : chunks) {
-            LevelChunk chunk = level.getChunkSource().getChunkNow(cp.x, cp.z); // null when not loaded; never loads
-            if (chunk == null) {
-                continue;
-            }
-            for (BlockEntity be : new ArrayList<>(chunk.getBlockEntities().values())) {
-                BlockPos pos = be.getBlockPos();
-                double d2 = pos.distToCenterSqr(c.x() + 0.5, c.y() + 0.5, c.z() + 0.5);
-                if (d2 > r2) {
+        Set<BlockPos> seenChestHalves = new HashSet<>();
+        Map<Unread, Integer> unread = new EnumMap<>(Unread.class);
+        Map<ChunkPos, Boolean> immediate = new HashMap<>();
+        Map<ChunkPos, Boolean> extended = new HashMap<>();
+        int slotsReadCut = 0;
+        for (Candidate candidate : candidates.subList(0, scanned)) {
+            BlockEntity be = candidate.entity();
+            BlockPos pos = be.getBlockPos();
+            try {
+                BlockState state = be.getBlockState();
+                String blockId = Ids.id(BuiltInRegistries.BLOCK, state.getBlock());
+                if (KnownAggregators.isAggregator(blockId)) {
                     continue;
                 }
-                if (scanned >= MAX_BLOCK_ENTITIES) {
-                    truncated = true;
-                    break outer;
+                BlockPos partner = ContainerReadGuard.chestPartner(pos, state);
+                if (partner != null) {
+                    if (!seenChestHalves.add(pos)) {
+                        continue;
+                    }
+                    seenChestHalves.add(partner);
                 }
-                scanned++;
-                try {
-                    BlockState state = be.getBlockState();
-                    if (state.getBlock() instanceof ChestBlock && state.hasProperty(ChestBlock.TYPE)
-                            && state.getValue(ChestBlock.TYPE) == ChestType.LEFT) {
-                        continue; // double chest: the RIGHT half reports the combined inventory once
-                    }
-                    String blockId = Ids.id(BuiltInRegistries.BLOCK, state.getBlock());
-                    if (KnownAggregators.isAggregator(blockId)) {
-                        continue;
-                    }
-                    IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, be, null);
-                    if (handler == null || seen.put(handler, Boolean.TRUE) != null) {
-                        continue;
-                    }
-                    int slots = handler.getSlots();
-                    int used = 0;
-                    long count = 0;
-                    for (int i = 0; i < Math.min(slots, MAX_SLOTS); i++) {
-                        ItemStack s = handler.getStackInSlot(i);
-                        if (s.isEmpty()) {
-                            continue;
-                        }
+                int guardRadius = guardRadius(blockId);
+                Map<ChunkPos, Boolean> cache = guardRadius == 1 ? immediate : extended;
+                Unread reason = ContainerReadGuard.check(level, be, blockId, partner,
+                        () -> cache.computeIfAbsent(new ChunkPos(pos), cp ->
+                                ContainerReadGuard.neighboursLoaded(level, cp.x, cp.z, guardRadius)));
+                if (reason != null) {
+                    unread.merge(reason, 1, Integer::sum);
+                    continue;
+                }
+                IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, be, null);
+                if (handler == null || seen.put(handler, Boolean.TRUE) != null) {
+                    continue;
+                }
+                int slots = handler.getSlots();
+                if (slots > MAX_SLOTS) {
+                    slotsReadCut++;
+                }
+                int used = 0;
+                long count = 0;
+                for (int i = 0; i < Math.min(slots, MAX_SLOTS); i++) {
+                    ItemStack stack = handler.getStackInSlot(i);
+                    if (!stack.isEmpty()) {
                         used++;
-                        if (matcher.matches(s)) {
-                            count += s.getCount();
+                        if (query.isFilter() && matcher.matches(stack)) {
+                            count += stack.getCount();
                         }
                     }
-                    if (query.isFilter() && count == 0) {
-                        continue;
+                }
+                if (!query.isFilter() || count != 0) {
+                    hits.add(new Hit(pos.getX(), pos.getY(), pos.getZ(), blockId, used, slots, count,
+                            Math.sqrt(candidate.distanceSquared())));
+                }
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
+        }
+        return new Scan(true, hits, scanned, scanned < candidates.size(), unread, slotsReadCut);
+    }
+
+    private record Candidate(BlockEntity entity, double distanceSquared) {
+    }
+
+    private static List<Candidate> candidates(ServerLevel level, BlockPos center, int radius) {
+        List<Candidate> result = new ArrayList<>();
+        for (int cx = (center.getX() - radius) >> 4; cx <= (center.getX() + radius) >> 4; cx++) {
+            for (int cz = (center.getZ() - radius) >> 4; cz <= (center.getZ() + radius) >> 4; cz++) {
+                LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
+                if (chunk == null) {
+                    continue;
+                }
+                for (BlockEntity be : chunk.getBlockEntities().values()) {
+                    double d2 = be.getBlockPos().distToCenterSqr(center.getX() + 0.5,
+                            center.getY() + 0.5, center.getZ() + 0.5);
+                    if (d2 <= (double) radius * radius && !be.isRemoved()) {
+                        result.add(new Candidate(be, d2));
                     }
-                    hits.add(new Hit(pos.getX(), pos.getY(), pos.getZ(), blockId, used, slots, count, Math.sqrt(d2)));
-                } catch (RuntimeException | LinkageError e) {
-                    Skipped.one(e);
                 }
             }
         }
-        hits.sort(Comparator.comparingDouble(Hit::distance));
-        return new Scan(true, hits, scanned, truncated);
+        result.sort(Comparator.comparingDouble(Candidate::distanceSquared)
+                .thenComparingInt(c -> c.entity().getBlockPos().getX())
+                .thenComparingInt(c -> c.entity().getBlockPos().getY())
+                .thenComparingInt(c -> c.entity().getBlockPos().getZ()));
+        return result;
     }
 
     private interface Matcher {

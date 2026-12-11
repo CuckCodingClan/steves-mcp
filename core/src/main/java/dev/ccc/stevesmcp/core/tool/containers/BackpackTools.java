@@ -5,6 +5,7 @@ import dev.ccc.stevesmcp.core.port.containers.BackpackReader;
 import dev.ccc.stevesmcp.core.port.containers.ContainerReader;
 import dev.ccc.stevesmcp.core.text.UntrustedText;
 import dev.ccc.stevesmcp.core.tool.Answers;
+import dev.ccc.stevesmcp.core.tool.Paging;
 import dev.ccc.stevesmcp.core.tool.Schemas;
 import dev.ccc.stevesmcp.core.tool.ToolArgs;
 import dev.ccc.stevesmcp.core.tool.ToolDescriptor;
@@ -12,6 +13,7 @@ import dev.ccc.stevesmcp.core.tool.ToolGroup;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,14 +23,15 @@ import java.util.Objects;
 public final class BackpackTools implements ToolGroup {
 
     public static final ToolDescriptor READ_BACKPACK = new ToolDescriptor("read_backpack",
-            "Contents and upgrades of the Sophisticated Backpacks an online player carries (inventory, armour, "
-                    + "offhand, Curios slots). Without slot every backpack found is listed; slot is an inventory "
-                    + "slot number. A backpack that was never filled answers opened=false with no stacks. "
-                    + "Custom item names appear only with detail=true and are marked untrusted.",
-            ToolDescriptor.schema(Schemas.props(
+            "Contents and upgrades of Sophisticated Backpacks carried by an online player (inventory, armour, "
+                    + "offhand, Curios). Omit slot for all backpacks, or use an inventory slot from get_player_inventory. "
+                    + "Stacks are paged across all selected backpacks. opened=false means no contents UUID. "
+                    + "Placed backpacks are not read. Use list_players if the player is offline.",
+            ToolDescriptor.schema(Schemas.merge(Schemas.props(
                     "player", Schemas.string(16, "Player name (must be online)."),
                     "slot", Schemas.integer(0, 255, "Inventory slot of the backpack. Default: all backpacks."),
-                    "detail", Schemas.bool("Include custom item names. Default false.")), List.of("player")),
+                    "detail", Schemas.bool("Include custom item names. Default false.")), ContainerInputs.pagingSchema()),
+                    List.of("player")),
             Capability.CONTAINERS);
 
     private static final int MAX_NAME_LENGTH = 100;
@@ -54,16 +57,24 @@ public final class BackpackTools implements ToolGroup {
         if (!"read_backpack".equals(toolName)) {
             throw new IllegalStateException("no handler for tool " + toolName);
         }
-        String player = args.requiredString("player", 16);
-        int slotArg = args.optionalInt("slot", -1, -1, 255);
+        String player = ContainerInputs.player(args);
+        int slotArg = args.optionalInt("slot", -1, 0, 255);
         Integer slot = slotArg < 0 ? null : slotArg;
+        Paging page = ContainerInputs.paging(args);
         boolean detail = args.optionalBoolean("detail", false);
-        List<BackpackReader.Backpack> found = reader.find(player, slot, detail);
+        List<BackpackReader.Backpack> found = reader.find(player, slot, detail).stream()
+                .sorted(Comparator.comparing((BackpackReader.Backpack b) -> !b.location().equals("inventory"))
+                        .thenComparing(BackpackReader.Backpack::location)
+                        .thenComparingInt(BackpackReader.Backpack::slot)
+                        .thenComparing(BackpackReader.Backpack::item))
+                .toList();
         if (found.isEmpty()) {
             throw new ToolNotAvailableException(slot == null
                     ? "no backpack found on that player" : "no backpack in that inventory slot");
         }
-        boolean untrusted = false;
+        int total = 0;
+        int remaining = page.limit();
+        boolean truncated = false;
         List<Map<String, Object>> backpacks = new ArrayList<>();
         for (BackpackReader.Backpack b : found) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -76,21 +87,30 @@ public final class BackpackTools implements ToolGroup {
             }
             m.put("slots", b.slots());
             List<Map<String, Object>> stacks = new ArrayList<>();
-            for (ContainerReader.StackView s : b.stacks()) {
+            // One page across all backpacks; keep the metadata even when none of this backpack's slots are on it.
+            int start = Math.min(b.stacks().size(), Math.max(0, page.offset() - total));
+            int end = Math.min(b.stacks().size(), start + remaining);
+            total += b.stacks().size();
+            remaining -= end - start;
+            for (ContainerReader.StackView s : b.stacks().subList(start, end)) {
                 Map<String, Object> st = new LinkedHashMap<>();
                 st.put("slot", s.slot());
                 st.putAll(Answers.stack(s.item(), s.count()));
+                st.put("kind", "item");
                 if (s.slotLimit() > 64) {
                     st.put("slot_limit", s.slotLimit());
                 }
                 if (s.customName() != null) {
                     st.put("name", UntrustedText.clean(s.customName(), MAX_NAME_LENGTH));
-                    untrusted = true;
                 }
                 stacks.add(st);
             }
             m.put("stacks", stacks);
             m.put("truncated", b.truncated());
+            if (b.truncated()) {
+                m.put("truncated_reason", "slot_cap");
+                truncated = true;
+            }
             List<Map<String, Object>> upgrades = new ArrayList<>();
             for (BackpackReader.UpgradeView u : b.upgrades()) {
                 Map<String, Object> up = new LinkedHashMap<>();
@@ -107,7 +127,14 @@ public final class BackpackTools implements ToolGroup {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("player", player);
         out.put("backpacks", backpacks);
-        out.put("untrusted", untrusted);
+        out.put("total", total);
+        out.put("offset", page.offset());
+        out.put("has_more", (long) page.offset() + page.limit() < total);
+        if (truncated) {
+            out.put("truncated", true);
+            out.put("truncated_reason", "slot_cap");
+        }
+        out.put("untrusted", true); // the echoed player name is player-written even without custom stack names
         return out;
     }
 }

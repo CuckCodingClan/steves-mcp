@@ -61,12 +61,41 @@ class BackpackToolsTest {
         Map<String, Object> bp = ((List<Map<String, Object>>) out.get("backpacks")).get(0);
         assertEquals(false, bp.get("opened"));
         assertEquals(List.of(), bp.get("stacks"));
-        assertEquals(false, out.get("untrusted"));
+        assertEquals(true, out.get("untrusted")); // echoed player name
     }
 
     @Test
     void noBackpackIsNotAvailable() {
         assertThrows(ToolNotAvailableException.class, () -> call(Map.of("player", "Steve")));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void pagesAcrossBackpacksInStableOrder() {
+        var stacks = java.util.stream.IntStream.range(0, 20)
+                .mapToObj(i -> new ContainerReader.StackView(i, "minecraft:gold_ingot", 1, 0, null)).toList();
+        var inventory = new BackpackReader.Backpack("inventory", 4, "sophisticatedbackpacks:backpack", true, 27,
+                stacks, List.of(), false, null);
+        var curio = new BackpackReader.Backpack("curios:back", 0, "sophisticatedbackpacks:backpack", true, 27,
+                stacks, List.of(), true, null);
+        result = List.of(curio, inventory);
+        var first = call(Map.of("player", "Steve"));
+        assertEquals(40, first.get("total"));
+        assertEquals(true, first.get("has_more"));
+        assertEquals("slot_cap", first.get("truncated_reason"));
+        var firstBags = (List<Map<String, Object>>) first.get("backpacks");
+        assertEquals("inventory", firstBags.get(0).get("location"));
+        assertEquals(20, ((List<?>) firstBags.get(0).get("stacks")).size());
+        assertEquals(5, ((List<?>) firstBags.get(1).get("stacks")).size());
+
+        var second = call(Map.of("player", "Steve", "offset", 25));
+        assertEquals(25, second.get("offset"));
+        assertEquals(false, second.get("has_more"));
+        var secondBags = (List<Map<String, Object>>) second.get("backpacks");
+        assertEquals(List.of(), secondBags.get(0).get("stacks"));
+        var secondStacks = (List<Map<String, Object>>) secondBags.get(1).get("stacks");
+        assertEquals(15, secondStacks.size());
+        assertEquals(5, secondStacks.get(0).get("slot"));
     }
 
     @Test

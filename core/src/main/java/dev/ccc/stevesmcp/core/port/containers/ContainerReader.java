@@ -3,6 +3,7 @@ package dev.ccc.stevesmcp.core.port.containers;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Reads containers through the game's item, fluid and energy capabilities. Implementations never load chunks,
@@ -31,6 +32,9 @@ public interface ContainerReader {
      */
     Scan scan(BlockPosition center, int radius, ItemQuery query);
 
+    /** The online player's block position; throws ToolNotAvailableException if not online. */
+    BlockPosition playerPosition(String player);
+
     /** An item stack in a slot. {@code customName} is player-written text (null when absent or not asked for). */
     record StackView(int slot, String item, long count, long slotLimit, String customName) {
     }
@@ -57,14 +61,33 @@ public interface ContainerReader {
         }
     }
 
-    /** @param view null when not loaded */
-    record Read(boolean loaded, View view) {
+    enum Unread {
+        LOOT_NOT_GENERATED("loot_not_generated"), BACKPACK_BLOCK("backpack_block"),
+        NEIGHBOUR_NOT_LOADED("neighbour_not_loaded"), NO_BLOCK_ENTITY("no_block_entity");
+
+        private final String field;
+
+        Unread(String field) {
+            this.field = field;
+        }
+
+        public String field() {
+            return field;
+        }
+    }
+
+    /** {@code view} is null when unloaded or when the block cannot be safely read. */
+    record Read(boolean loaded, View view, String blockId, Unread unread) {
         public static Read notLoaded() {
-            return new Read(false, null);
+            return new Read(false, null, null, null);
         }
 
         public static Read of(View view) {
-            return new Read(true, view);
+            return new Read(true, view, view.blockId(), null);
+        }
+
+        public static Read unread(String blockId, Unread reason) {
+            return new Read(true, null, blockId, reason);
         }
     }
 
@@ -81,20 +104,26 @@ public interface ContainerReader {
      * @param count matching items for a query, 0 without one
      */
     record Hit(int x, int y, int z, String blockId, int slotsUsed, int slotsTotal, long count, double distance) {
+        public boolean slotsReadCut() {
+            return slotsTotal > MAX_SLOTS;
+        }
     }
 
     /**
      * @param scanned   block entities looked at
      * @param truncated true when the {@link #MAX_BLOCK_ENTITIES} limit stopped the scan (farther ones are missing)
-     * @param hits      null when not loaded
+     * @param unread     counts of candidates skipped before looking up capabilities
+     * @param slotsReadCut number of handlers whose slot scan hit {@link #MAX_SLOTS}, including non-matches
      */
-    record Scan(boolean loaded, List<Hit> hits, int scanned, boolean truncated) {
+    record Scan(boolean loaded, List<Hit> hits, int scanned, boolean truncated,
+                Map<Unread, Integer> unread, int slotsReadCut) {
         public Scan {
-            hits = hits == null ? List.of() : List.copyOf(hits);
+            hits = List.copyOf(hits);
+            unread = Map.copyOf(unread);
         }
 
         public static Scan notLoaded() {
-            return new Scan(false, List.of(), 0, false);
+            return new Scan(false, List.of(), 0, false, Map.of(), 0);
         }
     }
 }
