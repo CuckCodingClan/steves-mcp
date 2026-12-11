@@ -24,17 +24,20 @@ public final class FtbTeamsTools implements ToolGroup {
 
     public static final ToolDescriptor LIST_TEAMS = new ToolDescriptor("ftb_list_teams",
             "FTB teams (player, party and server teams): id, name, type, owner and member count. Optional "
-                    + "case-insensitive search on name, short name or id. Names are player-chosen and marked untrusted.",
+                    + "case-insensitive search on name, short name or id. Paged. Names are untrusted. "
+                    + "If you already know the player, call ftb_team with player instead.",
             ToolDescriptor.schema(Schemas.merge(
                     Schemas.props("search", Schemas.string(64, "Text in the team name, short name or id.")),
-                    Schemas.paging()), List.of()), Capability.FTB_TEAMS);
+                    FtbPaging.properties("teams", FtbPaging.DEFAULT_LIMIT)), List.of()), Capability.FTB_TEAMS);
 
     public static final ToolDescriptor TEAM = new ToolDescriptor("ftb_team",
-            "One FTB team with its owner, members and ranks. Give `team` (team id, short name like Name#1a2b3c4d, "
-                    + "or exact display name) or `player` (name or uuid; their party if they are in one).",
+            "One FTB team with its owner and paged members (rank and online status). Give team (id, short name "
+                    + "like Name#1a2b3c4d, or exact display name) or player (name or UUID; their party if in one). "
+                    + "The returned id works as team for ftb_quest_progress and ftb_team_claims.",
             ToolDescriptor.schema(Schemas.merge(
                     FtbTeamArgs.teamProperty("Team id, short name or exact display name."),
-                    FtbTeamArgs.playerProperty()), List.of()), Capability.FTB_TEAMS);
+                    FtbTeamArgs.playerProperty(), FtbPaging.properties("members", FtbPaging.DEFAULT_LIMIT)),
+                    List.of()), Capability.FTB_TEAMS);
 
     private final FtbTeamsReader reader;
 
@@ -63,7 +66,7 @@ public final class FtbTeamsTools implements ToolGroup {
 
     private Map<String, Object> listTeams(ToolArgs args) {
         String search = args.optionalString("search", "", 64).strip().toLowerCase(Locale.ROOT);
-        var paging = args.paging();
+        var paging = FtbPaging.read(args, FtbPaging.DEFAULT_LIMIT);
         List<FtbTeamsReader.TeamSummary> matches = new ArrayList<>();
         for (FtbTeamsReader.TeamSummary summary : reader.listTeams()) {
             if (search.isEmpty() || matches(summary.team(), search)) {
@@ -85,15 +88,17 @@ public final class FtbTeamsTools implements ToolGroup {
     }
 
     private Map<String, Object> team(ToolArgs args) {
-        TeamRef ref = FtbTeamArgs.resolve(reader, args, true);
+        var paging = FtbPaging.read(args, FtbPaging.DEFAULT_LIMIT);
+        TeamRef ref = FtbTeamArgs.resolve(reader, args);
         FtbTeamsReader.TeamDetail detail = reader.team(ref.id())
-                .orElseThrow(() -> new ToolNotAvailableException("team no longer exists: " + ref.id()));
+                .orElseThrow(() -> new ToolNotAvailableException("team no longer exists; refresh ids with ftb_list_teams"));
         Map<String, Object> out = summary(detail.summary());
         out.put("description", UntrustedText.clean(detail.description(), 300));
         out.put("color", detail.color());
         out.put("free_to_join", detail.freeToJoin());
+        var page = Page.of(detail.members(), paging.offset(), paging.limit());
         List<Map<String, Object>> members = new ArrayList<>();
-        for (FtbTeamsReader.TeamMember member : detail.members()) {
+        for (FtbTeamsReader.TeamMember member : page.items()) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", member.id());
             m.put("name", UntrustedText.clean(member.name(), 64));
@@ -102,6 +107,9 @@ public final class FtbTeamsTools implements ToolGroup {
             members.add(m);
         }
         out.put("members", members);
+        out.put("total", page.total());
+        out.put("offset", page.offset());
+        out.put("has_more", page.hasMore());
         out.put("untrusted", true);
         return out;
     }

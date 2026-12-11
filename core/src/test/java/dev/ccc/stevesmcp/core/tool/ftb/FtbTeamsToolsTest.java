@@ -60,7 +60,9 @@ class FtbTeamsToolsTest {
         @Override
         public Optional<TeamDetail> team(String id) {
             return all.stream().filter(t -> t.id().equals(id)).findFirst().map(t -> new TeamDetail(summary(t),
-                    "desc\nline", "#FF8800", true, List.of(new TeamMember(ALICE.id(), "Alice", "owner", true))));
+                    "desc\nline", "#FF8800", true, t == SERVER ? List.of() : List.of(
+                            new TeamMember(ALICE.id(), "Alice", "owner", true),
+                            new TeamMember("00000000-0000-0000-0000-00000000000b", "Bob", "member", false))));
         }
 
         @Override
@@ -118,13 +120,25 @@ class FtbTeamsToolsTest {
         assertEquals("desc line", out.get("description"));
         assertEquals("#FF8800", out.get("color"));
         assertEquals(true, out.get("untrusted"));
-        assertEquals(1, ((List<?>) out.get("members")).size());
+        assertEquals(0, ((List<?>) out.get("members")).size());
     }
 
     @Test
     void teamByPlayerUsesTheEffectiveTeam() {
         assertEquals(PARTY.id(), call(FtbTeamsTools.TEAM, Map.of("player", "ALICE")).get("id"));
         assertThrows(ToolNotAvailableException.class, () -> call(FtbTeamsTools.TEAM, Map.of("player", "bob")));
+    }
+
+    @Test
+    void membersArePagedSeparatelyFromTeamSummary() {
+        Map<String, Object> out = call(FtbTeamsTools.TEAM, Map.of("player", "Alice", "offset", 1, "limit", 1));
+        assertEquals(PARTY.id(), out.get("id"));
+        assertEquals(2, out.get("total"));
+        assertEquals(1, out.get("offset"));
+        assertEquals(false, out.get("has_more"));
+        var members = (List<?>) out.get("members");
+        assertEquals(1, members.size());
+        assertEquals("member", ((Map<?, ?>) members.getFirst()).get("rank"));
     }
 
     @Test
@@ -137,6 +151,7 @@ class FtbTeamsToolsTest {
         ToolNotAvailableException many = assertThrows(ToolNotAvailableException.class,
                 () -> call(FtbTeamsTools.TEAM, Map.of("team", "twin")));
         assertTrue(many.getMessage().contains(TWIN1.id()) && many.getMessage().contains(TWIN2.id()));
+        assertTrue(many.getMessage().contains("ftb_list_teams"));
     }
 
     @Test

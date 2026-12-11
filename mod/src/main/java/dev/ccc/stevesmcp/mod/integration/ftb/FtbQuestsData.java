@@ -37,7 +37,7 @@ final class FtbQuestsData implements FtbQuestsReader {
         ServerQuestFile file = ServerQuestFile.INSTANCE;
         // The file object exists from ServerAboutToStart but is empty until ServerStarted has loaded it.
         if (file == null || file.getAllChapters().isEmpty()) {
-            throw new ToolNotAvailableException("quests not loaded yet");
+            throw new ToolNotAvailableException("no quest chapters loaded; check ftbquests in server_info and retry after startup");
         }
         return file;
     }
@@ -61,7 +61,8 @@ final class FtbQuestsData implements FtbQuestsReader {
     }
 
     @Override
-    public ProgressReport progress(String teamId, String chapterQuery, int offset, int limit, int maxOpenPerChapter) {
+    public ProgressReport progress(String teamId, String chapterQuery, int offset, int limit, int maxOpenPerChapter,
+                                   boolean onlyAvailable) {
         ServerQuestFile file = file();
         UUID id = FtbTeamLookup.parseUuid(teamId);
         TeamData td = id == null ? null : file.getNullableTeamData(id);
@@ -75,9 +76,9 @@ final class FtbQuestsData implements FtbQuestsReader {
             }
         }
         if (chapterQuery != null && chapters.isEmpty()) {
-            throw new ToolNotAvailableException("no chapter matches '"
-                    + FtbText.title(chapterQuery) + "'");
+            throw new ToolNotAvailableException("no chapter matches; call ftb_quest_progress without chapter to browse");
         }
+        chapters.sort(Comparator.comparing(chapter -> code(chapter.getId())));
         int completedAll = 0;
         int totalAll = 0;
         for (Chapter chapter : chapters) {
@@ -92,7 +93,7 @@ final class FtbQuestsData implements FtbQuestsReader {
         List<ChapterProgress> out = new ArrayList<>();
         for (Chapter chapter : page.items()) {
             try {
-                out.add(chapterProgress(chapter, td, maxOpenPerChapter));
+                out.add(chapterProgress(chapter, td, maxOpenPerChapter, onlyAvailable));
             } catch (RuntimeException | LinkageError e) {
                 Skipped.one(e);
             }
@@ -101,24 +102,49 @@ final class FtbQuestsData implements FtbQuestsReader {
                 new Page<>(out, page.total(), page.offset(), page.hasMore()));
     }
 
-    private static ChapterProgress chapterProgress(Chapter chapter, TeamData td, int maxOpenPerChapter) {
+    private static ChapterProgress chapterProgress(Chapter chapter, TeamData td, int maxOpenPerChapter,
+                                                    boolean onlyAvailable) {
         int completed = 0;
+        int optional = 0;
         int open = 0;
-        List<OpenQuest> openList = new ArrayList<>();
-        for (Quest quest : chapter.getQuests()) {
-            if (isOpen(td, quest)) {
-                open++;
-                if (openList.size() < maxOpenPerChapter) {
-                    openList.add(new OpenQuest(code(quest.getId()), rawTitle(quest), available(td, quest),
-                            td != null && td.isStarted(quest)));
-                }
-            } else {
+        List<Quest> ready = new ArrayList<>();
+        List<Quest> locked = new ArrayList<>();
+        var quests = chapter.getQuests();
+        for (Quest quest : quests) {
+            if (quest.isOptional()) {
+                optional++;
+            }
+            if (!isOpen(td, quest)) {
                 completed++;
+                continue;
+            }
+            boolean available = available(td, quest);
+            if (available || !onlyAvailable) {
+                open++;
+                List<Quest> candidates = available ? ready : locked;
+                if (candidates.size() < maxOpenPerChapter) {
+                    candidates.add(quest);
+                }
             }
         }
-        int percent = td == null ? 0 : td.getRelativeProgress(chapter);
+        List<OpenQuest> openList = new ArrayList<>();
+        appendOpen(ready, true, td, maxOpenPerChapter, openList);
+        appendOpen(locked, false, td, maxOpenPerChapter, openList);
         return new ChapterProgress(code(chapter.getId()), rawTitle(chapter), completed,
-                chapter.getQuests().size(), percent, open, openList);
+                quests.size(), optional, open, openList);
+    }
+
+    private static void appendOpen(List<Quest> quests, boolean available, TeamData td, int limit, List<OpenQuest> out) {
+        for (Quest quest : quests) {
+            if (out.size() == limit) {
+                break;
+            }
+            try {
+                out.add(new OpenQuest(code(quest.getId()), rawTitle(quest), available, td != null && td.isStarted(quest)));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
+        }
     }
 
     private static boolean matchesChapter(Chapter chapter, String query) {
@@ -150,13 +176,17 @@ final class FtbQuestsData implements FtbQuestsReader {
         for (ChapterGroup group : file.getChapterGroups()) {
             for (Chapter chapter : group.getChapters()) {
                 for (Quest quest : chapter.getQuests()) {
-                    String title = rawTitle(quest);
-                    if (FtbText.plain(title).toLowerCase(Locale.ROOT).contains(needle)) {
-                        if (hits.size() == max) {
-                            more = true;
-                            break search;
+                    try {
+                        String title = rawTitle(quest);
+                        if (FtbText.plain(title).toLowerCase(Locale.ROOT).contains(needle)) {
+                            if (hits.size() == max) {
+                                more = true;
+                                break search;
+                            }
+                            hits.add(new QuestHit(code(quest.getId()), title, rawTitle(chapter)));
                         }
-                        hits.add(new QuestHit(code(quest.getId()), title, rawTitle(chapter)));
+                    } catch (RuntimeException | LinkageError e) {
+                        Skipped.one(e);
                     }
                 }
             }
@@ -184,7 +214,13 @@ final class FtbQuestsData implements FtbQuestsReader {
             }
         }
         List<Ref> deps = new ArrayList<>();
-        quest.streamDependencies().forEach(dep -> deps.add(new Ref(code(dep.getId()), rawTitle(dep))));
+        quest.streamDependencies().sorted(Comparator.comparingLong(QuestObjectBase::getId)).forEach(dep -> {
+            try {
+                deps.add(new Ref(code(dep.getId()), rawTitle(dep)));
+            } catch (RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
+        });
 
         List<CompletedBy> done = new ArrayList<>();
         int doneTotal = 0;

@@ -27,23 +27,28 @@ public final class FtbQuestsTools implements ToolGroup {
     /** Most open quests listed per chapter. */
     public static final int MAX_OPEN_PER_CHAPTER = 20;
 
+    private static final int DEFAULT_CHAPTER_LIMIT = 10;
+    private static final int DEFAULT_OPEN_PER_CHAPTER = 5;
     private static final Pattern HEX_ID = Pattern.compile("#?[0-9A-Fa-f]{16}");
 
     public static final ToolDescriptor QUEST_PROGRESS = new ToolDescriptor("ftb_quest_progress",
-            "Quest progress of a team: per chapter completed/total quests, percent, and the first open quests "
-                    + "(with whether their dependencies are done). Give `team` (id, short name or exact display name) or "
-                    + "`player`. Optional `chapter` (16-digit hex id or text in the title) narrows it. Titles are "
-                    + "marked untrusted.",
+            "Quest progress for a player or team: completed/total and chapter percent (0-100). Defaults to 10 "
+                    + "chapters, with up to 5 unfinished, dependency-ready quests each. Set only_available=false "
+                    + "to include locked quests or open_per_chapter=0 for counts only. Filter chapter by title or "
+                    + "hex id; page with offset. Use ftb_quest for tasks and rewards.",
             ToolDescriptor.schema(Schemas.merge(
                     FtbTeamArgs.teamProperty("Team id, short name or exact display name."),
                     FtbTeamArgs.playerProperty(),
-                    Schemas.props("chapter", Schemas.string(100, "Chapter id (hex) or text in its title.")),
-                    Schemas.paging()), List.of()), Capability.FTB_QUESTS);
+                    Schemas.props("chapter", Schemas.string(100, "Chapter id (hex) or text in its title."),
+                            "only_available", Schemas.bool("Only unfinished quests whose dependency requirement is met. Default true."),
+                            "open_per_chapter", Schemas.integer(0, MAX_OPEN_PER_CHAPTER,
+                                    "Maximum open quests per chapter. Default 5; 0 for counts only.")),
+                    FtbPaging.properties("chapters", DEFAULT_CHAPTER_LIMIT)), List.of()), Capability.FTB_QUESTS);
 
     public static final ToolDescriptor QUEST = new ToolDescriptor("ftb_quest",
-            "One quest: title, chapter, tasks, rewards, dependencies, and the teams that completed it. `quest` is "
-                    + "a 16-digit hex id or a case-insensitive title search; more than one match returns the list "
-                    + "(max " + MAX_MATCHES + ") instead. Titles are marked untrusted.",
+            "One quest: title, chapter, tasks, rewards, dependencies, and teams that completed it. Use a "
+                    + "16-digit hex id from ftb_quest_progress or search by title (up to " + MAX_MATCHES
+                    + " matches; retry with one id). No item stack details. Titles are untrusted.",
             ToolDescriptor.schema(Schemas.props("quest", Schemas.string(100, "Quest id (hex) or text in its title.")),
                     List.of("quest")), Capability.FTB_QUESTS);
 
@@ -73,14 +78,16 @@ public final class FtbQuestsTools implements ToolGroup {
     }
 
     private Map<String, Object> progress(ToolArgs args) {
-        TeamRef team = FtbTeamArgs.resolve(reader, args, true);
         String chapter = args.optionalString("chapter", null, 100);
         if (chapter != null && chapter.isBlank()) {
-            throw new ToolArgException("chapter must not be empty");
+            throw new ToolArgException("chapter must not be empty; omit chapter to browse with ftb_quest_progress");
         }
-        var paging = args.paging();
+        var paging = FtbPaging.read(args, DEFAULT_CHAPTER_LIMIT);
+        int openPerChapter = args.optionalInt("open_per_chapter", DEFAULT_OPEN_PER_CHAPTER, 0, MAX_OPEN_PER_CHAPTER);
+        boolean onlyAvailable = args.optionalBoolean("only_available", true);
+        TeamRef team = FtbTeamArgs.resolve(reader, args);
         FtbQuestsReader.ProgressReport report = reader.progress(team.id(),
-                chapter == null ? null : chapter.strip(), paging.offset(), paging.limit(), MAX_OPEN_PER_CHAPTER);
+                chapter == null ? null : chapter.strip(), paging.offset(), paging.limit(), openPerChapter, onlyAvailable);
         List<Map<String, Object>> items = new ArrayList<>();
         for (FtbQuestsReader.ChapterProgress ch : report.chapters().items()) {
             Map<String, Object> c = new LinkedHashMap<>();
@@ -88,7 +95,8 @@ public final class FtbQuestsTools implements ToolGroup {
             c.put("title", FtbText.title(ch.title()));
             c.put("completed", ch.completed());
             c.put("total", ch.total());
-            c.put("percent", ch.percent());
+            c.put("optional_total", ch.optionalTotal());
+            c.put("percent", ch.total() == 0 ? 0 : (int) (100L * ch.completed() / ch.total()));
             c.put("open_total", ch.openTotal());
             List<Map<String, Object>> open = new ArrayList<>();
             for (FtbQuestsReader.OpenQuest q : ch.openQuests()) {
@@ -115,21 +123,18 @@ public final class FtbQuestsTools implements ToolGroup {
     private Map<String, Object> quest(ToolArgs args) {
         String query = args.requiredString("quest", 100).strip();
         if (query.isEmpty()) {
-            throw new ToolArgException("quest must not be empty");
+            throw new ToolArgException("quest must not be empty; find quest ids with ftb_quest_progress");
         }
         if (HEX_ID.matcher(query).matches()) {
             String id = (query.startsWith("#") ? query.substring(1) : query).toUpperCase(java.util.Locale.ROOT);
-            return detail(reader.questById(id)
-                    .orElseThrow(() -> new ToolNotAvailableException("no quest with id " + id)));
+            return questDetail(id);
         }
         FtbQuestsReader.QuestSearch search = reader.searchQuests(query, MAX_MATCHES);
         if (search.hits().isEmpty()) {
-            throw new ToolNotAvailableException("no quest title contains '" + UntrustedText.clean(query, 60) + "'");
+            throw new ToolNotAvailableException("no quest title matches; try a shorter title or find ids with ftb_quest_progress");
         }
         if (search.hits().size() == 1 && !search.more()) {
-            String id = search.hits().get(0).id();
-            return detail(reader.questById(id)
-                    .orElseThrow(() -> new ToolNotAvailableException("quest no longer exists: " + id)));
+            return questDetail(search.hits().getFirst().id());
         }
         List<Map<String, Object>> matches = new ArrayList<>();
         for (FtbQuestsReader.QuestHit hit : search.hits()) {
@@ -142,10 +147,18 @@ public final class FtbQuestsTools implements ToolGroup {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ambiguous", true);
         out.put("matches", matches);
-        out.put("more", search.more());
-        out.put("hint", "several quests match; call again with one id");
+        if (search.more()) {
+            out.put("truncated", true);
+            out.put("truncated_reason", "quest title match limit; retry ftb_quest with a more specific title");
+        }
+        out.put("hint", "several quests match; call ftb_quest again with one id");
         out.put("untrusted", true);
         return out;
+    }
+
+    private Map<String, Object> questDetail(String id) {
+        return detail(reader.questById(id).orElseThrow(() -> new ToolNotAvailableException(
+                "no quest with id " + id + "; find quest ids with ftb_quest_progress")));
     }
 
     private static Map<String, Object> detail(FtbQuestsReader.QuestDetail d) {

@@ -79,7 +79,8 @@ final class FtbTeamsData implements FtbTeamsReader {
         }
         List<TeamRank> order = List.of(TeamRank.OWNER, TeamRank.OFFICER, TeamRank.MEMBER);
         members.sort(Comparator.comparingInt((TeamMember m) -> rankIndex(order, m.rank()))
-                .thenComparing(m -> m.name().toLowerCase(java.util.Locale.ROOT)));
+                .thenComparing(m -> m.name().toLowerCase(java.util.Locale.ROOT))
+                .thenComparing(TeamMember::id));
         String description = team.getProperty(TeamProperties.DESCRIPTION);
         int rgb = team.getProperty(TeamProperties.COLOR).rgb() & 0xFFFFFF;
         return new TeamDetail(summary(tm, team), description == null ? "" : description,

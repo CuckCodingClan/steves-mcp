@@ -24,7 +24,7 @@ final class FtbTeamLookup {
     static TeamManager manager() {
         FTBTeamsAPI.API api = FTBTeamsAPI.api();
         if (api == null || !api.isManagerLoaded()) {
-            throw new ToolNotAvailableException("FTB Teams is not ready yet");
+            throw new ToolNotAvailableException("FTB Teams is not ready; check integrations in server_info and retry after startup");
         }
         return api.getManager();
     }
