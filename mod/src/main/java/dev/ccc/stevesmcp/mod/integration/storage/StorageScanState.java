@@ -95,6 +95,7 @@ final class StorageScanState {
     private void addLink(Set<Link> links, String from, StorageProbe.Link raw) {
         var identityTarget = identity.get(raw.targetIdentity());
         var pos = raw.target();
+        if (identityTarget == null && pos == null) return;
         String target = identityTarget == null ? controllers.get(pos) : identityTarget.id;
         if (from.equals(target)) return;
         if (pos != null && pos.dimension().equals(level.dimension().location().toString())) {

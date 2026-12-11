@@ -40,5 +40,6 @@ public final class ItemMatcher {
 
     public List<Item> items() { return items; }
     public boolean matches(ItemStack stack) { return !stack.isEmpty() && lookup.contains(stack.getItem()); }
+    public boolean matches(Item item) { return lookup.contains(item); }
     public boolean cut() { return cut; }
 }

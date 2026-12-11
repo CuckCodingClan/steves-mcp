@@ -76,19 +76,26 @@ public final class RsNetworkReader implements RsReader {
         if (chunk == null) return null;
         var be = chunk.getBlockEntity(at, net.minecraft.world.level.chunk.LevelChunk.EntityCreationType.CHECK);
         if (be == null) return null;
+        List<Network> networks = networksOf(level, be);
+        return networks.isEmpty() ? null : networks.get(0);
+    }
+
+    /** Every network this block entity is a node of (a relay can be in two). One capability lookup, no loading. */
+    static List<Network> networksOf(ServerLevel level, net.minecraft.world.level.block.entity.BlockEntity be) {
         NetworkNodeContainerProvider provider = level.getCapability(
                 RefinedStorageNeoForgeApi.INSTANCE.getNetworkNodeContainerProviderCapability(),
-                at, be.getBlockState(), be, null);
+                be.getBlockPos(), be.getBlockState(), be, null);
         if (provider == null) {
-            return null;
+            return List.of();
         }
+        List<Network> result = new ArrayList<>(1);
         for (InWorldNetworkNodeContainer container : provider.getContainers()) {
             Network network = container.getNode().getNetwork();
-            if (network != null) {
-                return network;
+            if (network != null && !result.contains(network)) {
+                result.add(network);
             }
         }
-        return null;
+        return result;
     }
 
     @Override

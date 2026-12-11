@@ -53,6 +53,26 @@ drawer controllers and Sophisticated Storage controllers and IO blocks (matched 
 `read_container` (`aggregate: true`). A double chest is listed once. Ender drawers sharing a frequency share one
 handler and are counted once. Not done: Mekanism bins' locked-but-empty item, Functional Storage locked-empty drawers.
 
+## Storage search (always available)
+
+One call over every storage near a point or player, with network contents counted once. Group `storage`; AE2,
+Refined Storage, QIO and drawer controllers are included when their mod is loaded. Radius up to 64.
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `list_networks` | position or `player`, `radius` (1-64, default 32), optional `kind` (`ae2`, `rs`, `qio`, `controller`), `limit` (1-100, default 50) | `networks` (`id`, `kind`, nearest member `x/y/z`, `distance`, `members_seen`, `online`, `storage_links`, kind facts), `contained` (systems mounted in another), `total`, `has_more`, `sources_unavailable`, `scan`. Any member position works for `ae2_*`, `rs_*`, `mek_qio_*` |
+| `find_item_everywhere` | position or `player`, `radius`, exactly one of `item` or `tag`, `sort` (`count`, `distance`), `limit` (1-100, default 20) | `total`, `sources` (one row per network or `containers`), `not_counted` (offline or included in another), `locations` (containers, with `via` and `link` when a network already shows them), `locations_total`, `has_more`, `uncertain`, `overlaps`, `approximate`, `sources_unavailable`, `scan` |
+
+Rules: a network count covers the whole network, also outside the radius. A chest behind an AE2 storage bus, RS
+external storage or a drawer controller is listed with `via` and not added again. A container in two counted systems
+is subtracted once (`overlaps`, `approximate: true`; a bus partition that hides the item makes the correction too
+large). A storage bus whose target side cannot be told is `uncertain`: counted, may be too high. An unpowered AE2 or
+unpowered RS network is `not_counted` and its links are ignored. Network ids (`ae2#1`) are valid for one answer only.
+Safety: only loaded chunks (and chests whose 8 neighbour chunks are loaded), loot containers that were never opened
+are skipped, no block entity means no capability lookup, work is capped (4096 block entities, 200000 units, 40 ms;
+`scan.truncated_reason`). Items only (no fluids or chemicals), items inside items are not opened. QIO frequency
+names are player text: cleaned, answer `untrusted: true`.
+
 ## Applied Energistics 2 (`ae2`)
 
 A network is addressed by the position of any block that belongs to it (controller, drive, cable,

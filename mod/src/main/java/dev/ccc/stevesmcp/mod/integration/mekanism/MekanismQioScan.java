@@ -22,14 +22,22 @@ final class MekanismQioScan {
     private MekanismQioScan() {
     }
 
-    /** The frequency of a QIO block; {@code getQIOFrequency} only looks it up and never creates one. */
-    private static QIOFrequency frequency(BlockEntity be) {
+    /** The valid frequency of a QIO block, or null. {@code getQIOFrequency} only looks it up and never creates one. */
+    static QIOFrequency frequencyOrNull(BlockEntity be) {
         if (!(be instanceof IQIOFrequencyHolder holder)) {
+            return null;
+        }
+        QIOFrequency f = holder.getQIOFrequency();
+        return f == null || !f.isValid() || f.isRemoved() ? null : f;
+    }
+
+    private static QIOFrequency frequency(BlockEntity be) {
+        if (!(be instanceof IQIOFrequencyHolder)) {
             throw new ToolNotAvailableException("not a QIO block: "
                     + Ids.id(BuiltInRegistries.BLOCK_ENTITY_TYPE, be.getType()));
         }
-        QIOFrequency f = holder.getQIOFrequency();
-        if (f == null || !f.isValid() || f.isRemoved()) {
+        QIOFrequency f = frequencyOrNull(be);
+        if (f == null) {
             throw new ToolNotAvailableException("this QIO block has no frequency set");
         }
         return f;
