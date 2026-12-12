@@ -55,7 +55,7 @@ final class StorageAe2Scene {
                 helper.assertTrue(false, "placed; waiting for the cached inventory");
             }
             Map<String, Object> out = StorageSearchGameTests.call(helper, StorageTools.FIND, CABLE,
-                    Map.of("item", "minecraft:diamond", "radius", 16));
+                    Map.of("item", "minecraft:diamond", "radius", 6));
             helper.assertTrue(Long.valueOf(147).equals(out.get("total")), "total 147: " + out);
             var sources = (List<Map<String, Object>>) out.get("sources");
             helper.assertTrue(sources.size() == 2 && "ae2".equals(sources.get(0).get("source"))
@@ -64,7 +64,7 @@ final class StorageAe2Scene {
             var viaChest = ((List<Map<String, Object>>) out.get("locations")).stream()
                     .filter(l -> "ae2#1".equals(l.get("via"))).count();
             helper.assertTrue(viaChest == 1, "chest A is via ae2#1: " + out.get("locations"));
-            Map<String, Object> nets = StorageSearchGameTests.call(helper, StorageTools.LIST, DRIVE, Map.of("radius", 16));
+            Map<String, Object> nets = StorageSearchGameTests.call(helper, StorageTools.LIST, DRIVE, Map.of("radius", 6));
             helper.assertTrue(((List<?>) nets.get("networks")).size() == 1, "one ae2 network: " + nets);
         });
     }

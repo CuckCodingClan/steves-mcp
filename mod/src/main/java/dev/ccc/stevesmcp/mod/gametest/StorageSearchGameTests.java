@@ -43,7 +43,7 @@ public final class StorageSearchGameTests {
         ((Container) helper.getBlockEntity(rel)).setItem(slot, stack);
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "storage_chests")
     public static void storageChestsOnly(GameTestHelper helper) {
         fill(helper, new BlockPos(1, 2, 1), 0, new ItemStack(Items.DIAMOND, 5));
         fill(helper, new BlockPos(4, 2, 1), 3, new ItemStack(Items.DIAMOND, 7));
@@ -57,7 +57,8 @@ public final class StorageSearchGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 400)
+    // Own batch: GameTests of one batch are placed side by side, and a storage search would see the neighbours.
+    @GameTest(template = "empty", timeoutTicks = 400, batch = "storage_ae2")
     public static void storageAe2BusAndUnlinkedChest(GameTestHelper helper) {
         if (!ModList.get().isLoaded("ae2")) {
             helper.succeed();
