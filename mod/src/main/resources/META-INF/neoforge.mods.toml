@@ -106,3 +106,11 @@ type = "optional"
 versionRange = "[3.25,)"
 ordering = "NONE"
 side = "BOTH"
+
+# Waystones 21.1.41 (list_waystones, nearest_waystone)
+[[dependencies.stevesmcp]]
+modId = "waystones"
+type = "optional"
+versionRange = "[21.1.41,)"
+ordering = "NONE"
+side = "BOTH"

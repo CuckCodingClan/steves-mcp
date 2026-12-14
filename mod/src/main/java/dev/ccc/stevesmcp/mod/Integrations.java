@@ -33,6 +33,7 @@ public final class Integrations {
             dev.ccc.stevesmcp.mod.integration.refinedstorage.RefinedStorageIntegration::new,
             ServerIntegration::new,
             dev.ccc.stevesmcp.mod.integration.storage.StorageSearchIntegration::new,
+            dev.ccc.stevesmcp.mod.integration.waystones.WaystonesIntegration::new,
             dev.ccc.stevesmcp.mod.integration.world.WorldIntegration::new
     );
 
