@@ -38,6 +38,9 @@ final class MockPlayers {
         var connection = new Connection(PacketFlow.SERVERBOUND);
         // The constructor installs the connection as a handler, which gives it its channel; it absorbs all packets.
         new EmbeddedChannel(connection);
+        // NeoForge 21.1: mark the connection as a mock so mod payloads (e.g. Curios sync) are accepted, not rejected
+        // as "may not be sent to the client".
+        net.neoforged.neoforge.network.registration.NetworkRegistry.configureMockConnection(connection);
         server.getPlayerList().placeNewPlayer(connection, player, cookie);
         BlockPos abs = helper.absolutePos(rel);
         player.setPos(abs.getX() + 0.5, abs.getY(), abs.getZ() + 0.5);
