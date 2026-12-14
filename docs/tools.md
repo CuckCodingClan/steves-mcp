@@ -70,6 +70,19 @@ drawer controllers and Sophisticated Storage controllers and IO blocks (matched 
 `read_container` (`aggregate: true`). A double chest is listed once. Ender drawers sharing a frequency share one
 handler and are counted once. Not done: Mekanism bins' locked-but-empty item, Functional Storage locked-empty drawers.
 
+## Energy overview (always available)
+
+Group `energy`. FE capabilities of loaded block entities in range, Mekanism strict energy (Joules to FE through
+Mekanism's conversion; one entry per formed multiblock such as an induction matrix) and AE2 grid energy (one entry
+per grid) when those mods are loaded. A block counted by Mekanism or AE2 is not counted again as FE.
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `energy_overview` | position or `player`, `radius` (1-64, default 32), `limit` (1-50, default 10) | `totals` (`stored_fe`, `capacity_fe`, `entries`), `groups` (`storage` = capacity >= 1M FE or id has battery/cell/cube/capacitor/energy_storage/induction/matrix, `generators` = extract only, `machines`; each `count`, `stored_fe`, `capacity_fe`), `top_storages` (position, `block`, `source`, FE, `distance`), `top_storages_total`, `not_counted` (Flux Networks blocks, with a hint to use `flux_*`), `sources_unavailable`, `scan` |
+
+Safety: loaded chunks only, capability lookups only when the 8 neighbour chunks are loaded; capped at 4096 block
+entities, 2000 entries, 200000 units and 40 ms (`scan.truncated_reason`).
+
 ## Storage search (always available)
 
 One call over every storage near a point or player, with network contents counted once. Group `storage`; AE2,
