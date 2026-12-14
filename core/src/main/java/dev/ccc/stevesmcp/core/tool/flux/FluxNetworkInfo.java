@@ -9,7 +9,6 @@ import dev.ccc.stevesmcp.core.port.flux.FluxReader.PositionLookup;
 import dev.ccc.stevesmcp.core.tool.Answers;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import dev.ccc.stevesmcp.core.tool.Paging;
-import dev.ccc.stevesmcp.core.tool.Schemas;
 import dev.ccc.stevesmcp.core.tool.ToolArgException;
 import dev.ccc.stevesmcp.core.tool.ToolArgs;
 import dev.ccc.stevesmcp.core.tool.ToolNotAvailableException;
