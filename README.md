@@ -47,6 +47,7 @@ GameTest that builds a small scene in a test world and checks the tool's answer.
 
 ## Documentation
 
+- [Install guide](docs/install.md): install, token, config, reverse proxy, connecting clients, troubleshooting.
 - [Architecture](docs/architecture.md): modules, threading, transport, integrations.
 - [Tool catalog](docs/tools.md): every tool, its arguments and what it returns.
 - [Testing](docs/testing.md): unit tests, GameTests and the full-pack check.
