@@ -63,7 +63,7 @@ public final class PlayerGameTests {
                 return r;
             }
         }
-        throw helper.assertionException("no " + item + " in " + rows);
+        throw new net.minecraft.gametest.framework.GameTestAssertException("no " + item + " in " + rows);
     }
 
     @GameTest(template = "empty", batch = "player_inventory")
