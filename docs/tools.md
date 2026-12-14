@@ -85,6 +85,23 @@ per grid) when those mods are loaded. A block counted by Mekanism or AE2 is not 
 Safety: loaded chunks only, capability lookups only when the 8 neighbour chunks are loaded; capped at 4096 block
 entities, 2000 entries, 200000 units and 40 ms (`scan.truncated_reason`).
 
+## Flux Networks (`fluxnetworks`, 8.0.0)
+
+Group `flux`. Read from the server's existing network manager; nothing is created (before Flux Networks has
+loaded its saved data the tools answer an error to retry). Passwords and member lists are never returned, only
+`member_count`. Network names, owner names and connection names are player-written: cleaned, `untrusted: true`.
+Energy is FE; `input_fe_per_tick`/`output_fe_per_tick` are Flux's own 1-second averages of what plugs take in
+and points give out, `stored_fe`/`buffer_fe` its 1-second statistics of loaded storages and device buffers.
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `flux_list_networks` | optional `search` (network or owner name), `offset`, `limit` | page of networks by id: `id`, `name`, `color` (`#RRGGBB`), `owner` (`id`, `name`), `security` (`public`, `encrypted`, `private`), `member_count`, `connections` (all, loaded or not), `loaded_connections`, `loaded_by_type` (plug, point, storage, controller), `stored_fe`, `capacity_fe` (loaded storages), `buffer_fe`, `input_fe_per_tick`, `output_fe_per_tick`, `average_tick_micros`, `counts_truncated` when the capacity sum stopped at 1000 storages; `unit: FE` |
+| `flux_network_info` | exactly one of `network_id`, `network` (exact name, ignoring case; several matches list their ids) or `x/y/z` (+`dimension`) of any Flux block; optional `type` (`plug`, `point`, `storage`, `controller`), `offset`, `limit` | the list row plus `connection_rows` sorted by type, then dimension and position: `type`, `x/y/z`, `dimension`, `chunk_x/chunk_z`, `chunk_loaded`, `block` (loaded only), `name`, `priority`, `surge`, `limit_fe_per_tick` (null when the limit is disabled), `limit_disabled`, `transfer_last_tick_fe` (plug: received, point: negative = sent, storage: added minus removed), `buffer_fe` or for storage `stored_fe` and `capacity_fe` (null when unloaded), `forced_loading`; paging `total`, `offset`, `has_more`; `truncated`/`truncated_reason` above 2000 connections |
+
+A position in an unloaded chunk answers `loaded: false`; a non-Flux block or a Flux block without a network is an
+error. Unloaded connections show the values saved when their chunk unloaded. Not read: network members, wireless
+charging settings, per-player access.
+
 ## Storage search (always available)
 
 One call over every storage near a point or player, with network contents counted once. Group `storage`; AE2,

@@ -43,6 +43,14 @@ versionRange = "[9.5,)"
 ordering = "NONE"
 side = "BOTH"
 
+# Flux Networks 8.0.0
+[[dependencies.stevesmcp]]
+modId = "fluxnetworks"
+type = "optional"
+versionRange = "[8.0.0,)"
+ordering = "NONE"
+side = "BOTH"
+
 # FTB Chunks 2101.1.21
 [[dependencies.stevesmcp]]
 modId = "ftbchunks"
