@@ -138,7 +138,7 @@ public final class NeoForgeWorldReader implements WorldReader {
         for (OwnershipProvider provider : owners) {
             try {
                 provider.at(pos).ifPresent(merged::putAll);
-            } catch (ToolNotAvailableException | RuntimeException | LinkageError e) {
+            } catch (RuntimeException | LinkageError e) {
                 Skipped.one(e);
             }
         }
