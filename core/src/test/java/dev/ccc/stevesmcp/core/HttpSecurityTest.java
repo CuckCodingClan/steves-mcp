@@ -140,9 +140,11 @@ class HttpSecurityTest {
         try (McpCore core = TestSupport.core(TestSupport.groups(), broken, AuditLog.NONE,
                 TestSupport.config(List.of(), 8, 2000)); var client = TestSupport.client(core.port(), TestSupport.TOKEN)) {
             var init = client.initialize();
-            assertTrue(init.instructions().length() < 1500);
-            assertTrue(init.instructions().contains("loaded:false"));
-            assertTrue(init.instructions().contains("server_info"));
+            assertTrue(init.instructions().length() <= 2000, "instructions: " + init.instructions().length());
+            for (String needed : List.of("loaded:false", "untrusted", "server_info", "resolve_item",
+                    "find_item_everywhere", "list_networks", "check_craft", "tick_report", "who_owns_here")) {
+                assertTrue(init.instructions().contains(needed), needed);
+            }
             var result = client.callTool(new McpSchema.CallToolRequest("server_info", Map.of()));
             assertTrue(Boolean.TRUE.equals(result.isError()));
             var text = ((McpSchema.TextContent) result.content().getFirst()).text();
