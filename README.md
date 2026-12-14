@@ -56,7 +56,12 @@ GameTest that builds a small scene in a test world and checks the tool's answer.
 ## Versions
 
 Releases are numbered `YYMM.n`: the year and month, then a counter that restarts at 1 every
-month (for example `2612.1`).
+month (for example `2612.1`). The jar is `steves-mcp-<version>+1.21.1.jar`; each release has a
+`SHA256SUMS` file. Changes per release: [CHANGELOG.md](CHANGELOG.md).
+
+| Version | Minecraft | NeoForge | Tested with |
+|---|---|---|---|
+| 2612.1 | 1.21.1 | 21.1.249 | ATM10 8.1 (461 mods) |
 
 ## License
 
