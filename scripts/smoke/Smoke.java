@@ -322,7 +322,7 @@ public final class Smoke {
             String where = file.getFileName() + ":" + (i + 1);
             try {
                 calls.add(parseSetupLine(line, where));
-            } catch (IllegalArgumentException e) {
+            } catch (RuntimeException e) {
                 problems.add(where + ": " + e.getMessage() + ": " + line);
             }
         }
@@ -718,13 +718,22 @@ public final class Smoke {
 
         static boolean same(Object actual, Object expected) {
             if (actual instanceof Number a && expected instanceof Number e) {
-                return new java.math.BigDecimal(a.toString()).compareTo(new java.math.BigDecimal(e.toString())) == 0;
+                return order(a, e) == 0;
             }
             return java.util.Objects.equals(actual, expected);
         }
 
+        /** Exact for longs and finite doubles (2000000 equals 2.0E6); NaN and infinities fall back to double. */
+        static int order(Number a, Number e) {
+            try {
+                return new java.math.BigDecimal(a.toString()).compareTo(new java.math.BigDecimal(e.toString()));
+            } catch (NumberFormatException nonFinite) {
+                return Double.compare(a.doubleValue(), e.doubleValue());
+            }
+        }
+
         static boolean compare(Number a, Number e, String op) {
-            int c = new java.math.BigDecimal(a.toString()).compareTo(new java.math.BigDecimal(e.toString()));
+            int c = order(a, e);
             return switch (op) {
                 case ">=" -> c >= 0;
                 case "<=" -> c <= 0;
