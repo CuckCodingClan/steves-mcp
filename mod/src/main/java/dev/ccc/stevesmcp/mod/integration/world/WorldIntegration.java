@@ -62,6 +62,18 @@ public final class WorldIntegration implements Integration {
         return new WorldTools(new NeoForgeWorldReader(server, recipes, owners), buffer, new LogTail(log));
     }
 
+    /** Recipes that make {@code item}, from the same snapshot as get_recipes (check_craft). Server thread. */
+    public static dev.ccc.stevesmcp.core.port.world.WorldReader.RecipePage findRecipes(MinecraftServer server,
+                                                                                       String item, int limit) {
+        if (recipeServer != server || recipes == null) {
+            RecipeIndex index = new RecipeIndex();
+            index.rebuild(server);
+            recipes = index;
+            recipeServer = server;
+        }
+        return recipes.find(item, null, 0, limit);
+    }
+
     private static synchronized void registerListeners() {
         if (registered) {
             return;

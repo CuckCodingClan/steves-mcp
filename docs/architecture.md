@@ -42,6 +42,8 @@ created, in registration order, minus `disabledTools`.
 | `FTB_CHUNKS` | `FtbChunksReader` | `ftbchunks` loaded |
 | `FTB_QUESTS` | `FtbQuestsReader` | `ftbquests` loaded |
 | `MEKANISM` | `MekanismReader` | `mekanism` loaded |
+| `STORAGE` | `StorageSearchReader` | always |
+| `CRAFTING` | `CraftingReader` | always |
 
 Ports take and return plain records defined in `core` (positions, item stacks as registry id +
 count + optional component summary, pages with `total`, `offset`, `has_more`, `truncated`).
