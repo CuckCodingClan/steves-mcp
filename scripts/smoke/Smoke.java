@@ -23,12 +23,20 @@ import java.util.Set;
  *
  * Waits for the endpoint, checks the tool list, runs a fixed list of read-only calls that must work on a fresh
  * world without players, then the optional world-setup calls, writes a JSON report and exits 0 only without FAIL.
+ *
+ * <p>A world-setup line is {@code tool <name> <json-args> expect-ok|expect-error|expect-any [options] [checks]}.
+ * Checks are {@code path op value}: path is dot keys with {@code [n]} (list index), {@code [key=value]} (first
+ * list element with that value) and {@code length} (list size), or {@code $text} (the raw answer text); op is
+ * {@code = != >= <= > < ~} (~ = contains); value is a number, true, false, null, a bare word or a JSON string in
+ * double quotes. Options: {@code retry:N} (repeat a timed-out call up to N
+ * times) and {@code warmup} (a failure of this call is reported but does not fail the run).
  */
 public final class Smoke {
 
     static final String PROTOCOL = "2025-06-18";
     static final Duration CALL_TIMEOUT = Duration.ofSeconds(10);
     static final Duration STARTUP_WAIT = Duration.ofMinutes(10);
+    static final Duration RETRY_PAUSE = Duration.ofSeconds(5);
     static final int MIN_TOOLS = 40;
     static final List<String> REQUIRED_TOOLS = List.of("server_info", "list_players", "read_container",
             "ae2_network_info", "rs_network_info", "colony_list", "ftb_list_teams", "ftb_claim_at",
@@ -40,12 +48,14 @@ public final class Smoke {
     /** These answers echo server log lines and chat, which in a big pack often contain "Exception" anyway. */
     static final Set<String> NO_WORD_SCAN = Set.of("read_log", "read_events");
 
-    static final java.util.regex.Pattern SETUP_LINE = java.util.regex.Pattern.compile(
-            "tool\\s+(\\S+)\\s+(\\{.*\\})\\s+(expect-ok|expect-error)");
+    static final java.util.regex.Pattern SETUP_LINE = java.util.regex.Pattern.compile("tool\\s+(\\S+)\\s+(\\{.*)");
+    /** Marks a value missing from the answer (as opposed to a JSON null). */
+    static final Object MISSING = new Object();
 
     enum Expect { OK, ERROR, ANY }
 
-    record Call(String tool, String argsJson, Expect expect, String source) {
+    record Call(String tool, String argsJson, Expect expect, String source, List<Check> checks, int retries,
+                boolean warmup) {
     }
 
     static final class Result {
@@ -58,6 +68,9 @@ public final class Smoke {
         long ms;
         Boolean isError;
         String text = "";
+        int attempts = 1;
+        int checks;
+        boolean timedOut;
     }
 
     static final class Fatal extends Exception {
@@ -73,6 +86,7 @@ public final class Smoke {
     String token;
     String session;
     int nextId = 1;
+    int pendingLines;
 
     public static void main(String[] argv) throws Exception {
         Map<String, String> opt = new LinkedHashMap<>();
@@ -282,10 +296,13 @@ public final class Smoke {
     }
 
     static Call call(String tool, String args, Expect expect) {
-        return new Call(tool, args, expect, "built-in");
+        return new Call(tool, args, expect, "built-in", List.of(), 0, false);
     }
 
-    /** Lines {@code tool <name> <json-args> expect-ok|expect-error}; blank lines and {@code #} comments skipped. */
+    /**
+     * Lines {@code tool <name> <json-args> expect-ok|expect-error|expect-any [retry:N] [warmup] [checks]}; blank
+     * lines and {@code #} comments skipped. {@code #R3 } lines are checks for tools not written yet: counted only.
+     */
     List<Call> readSetup(Path file) throws Fatal {
         List<Call> calls = new ArrayList<>();
         List<String> lines;
@@ -296,31 +313,118 @@ public final class Smoke {
         }
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i).strip();
+            if (line.startsWith("#R3 ")) {
+                pendingLines++;
+            }
             if (line.isEmpty() || line.startsWith("#")) {
                 continue;
             }
             String where = file.getFileName() + ":" + (i + 1);
-            java.util.regex.Matcher m = SETUP_LINE.matcher(line);
-            if (!m.matches()) {
-                problems.add(where + ": not 'tool <name> <json-args> expect-ok|expect-error': " + line);
-                continue;
-            }
-            Expect expect = m.group(3).equals("expect-ok") ? Expect.OK : Expect.ERROR;
-            String json = m.group(2);
             try {
-                Json.parse(json);
+                calls.add(parseSetupLine(line, where));
             } catch (RuntimeException e) {
-                problems.add(where + ": arguments are not valid JSON: " + e.getMessage());
-                continue;
+                problems.add(where + ": " + e.getMessage() + ": " + line);
             }
-            calls.add(new Call(m.group(1), json, expect, where));
         }
         return calls;
     }
 
+    static Call parseSetupLine(String line, String where) {
+        java.util.regex.Matcher m = SETUP_LINE.matcher(line);
+        if (!m.matches()) {
+            throw new IllegalArgumentException("not 'tool <name> <json-args> expect-ok|expect-error|expect-any ...'");
+        }
+        String rest = m.group(2);
+        int end;
+        try {
+            end = Json.prefixEnd(rest);
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("arguments are not valid JSON: " + e.getMessage());
+        }
+        String json = rest.substring(0, end);
+        List<String> words = words(rest.substring(end));
+        if (words.isEmpty()) {
+            throw new IllegalArgumentException("expect-ok, expect-error or expect-any missing after the arguments");
+        }
+        Expect expect = switch (words.get(0)) {
+            case "expect-ok" -> Expect.OK;
+            case "expect-error" -> Expect.ERROR;
+            case "expect-any" -> Expect.ANY;
+            default -> throw new IllegalArgumentException("expected expect-ok|expect-error|expect-any, found "
+                    + words.get(0));
+        };
+        List<Check> checks = new ArrayList<>();
+        int retries = 0;
+        boolean warmup = false;
+        for (String word : words.subList(1, words.size())) {
+            if (word.equals("warmup")) {
+                warmup = true;
+            } else if (word.matches("retry:\\d{1,2}")) {
+                retries = Integer.parseInt(word.substring(6));
+            } else {
+                checks.add(Check.parse(word));
+            }
+        }
+        return new Call(m.group(1), json, expect, where, List.copyOf(checks), retries, warmup);
+    }
+
+    /** Splits on whitespace outside double quotes (JSON string escapes respected). */
+    static List<String> words(String text) {
+        List<String> out = new ArrayList<>();
+        StringBuilder word = new StringBuilder();
+        boolean quoted = false;
+        for (int k = 0; k < text.length(); k++) {
+            char c = text.charAt(k);
+            if (quoted && c == '\\' && k + 1 < text.length()) {
+                word.append(c).append(text.charAt(++k));
+                continue;
+            }
+            if (c == '"') {
+                quoted = !quoted;
+            }
+            if (!quoted && Character.isWhitespace(c)) {
+                if (word.length() > 0) {
+                    out.add(word.toString());
+                    word.setLength(0);
+                }
+            } else {
+                word.append(c);
+            }
+        }
+        if (quoted) {
+            throw new IllegalArgumentException("unclosed quote");
+        }
+        if (word.length() > 0) {
+            out.add(word.toString());
+        }
+        return out;
+    }
+
     // ---------------------------------------------------------------- running one call
 
+    /** Runs a call, repeating it after a timeout when the line allows retries, and records the last attempt. */
     void runCall(Call call) throws InterruptedException {
+        Result r = attempt(call);
+        int tries = 1;
+        while (r.status.equals("FAIL") && r.timedOut && tries <= call.retries()) {
+            System.out.printf("%-14s %-20s %6d ms  %s (retrying)%n", "TIMEOUT", call.tool(), r.ms, r.note);
+            Thread.sleep(RETRY_PAUSE.toMillis());
+            r = attempt(call);
+            tries++;
+        }
+        r.attempts = tries;
+        if (tries > 1) {
+            r.note = join(r.note, "attempt " + tries + " of " + (call.retries() + 1));
+        }
+        if (call.warmup() && r.status.equals("FAIL")) {
+            r.status = "WARMUP-FAIL";
+            r.note = join(r.note, "warm-up call, not counted");
+        }
+        results.add(r);
+        System.out.printf("%-14s %-20s %6d ms  %s%n", r.status, call.tool(), r.ms, r.note);
+    }
+
+    Result attempt(Call call) throws InterruptedException {
         Result r = new Result();
         r.tool = call.tool();
         r.source = call.source();
@@ -333,21 +437,20 @@ public final class Smoke {
         try {
             message = request("tools/call", params);
         } catch (HttpTimeoutException e) {
-            finish(r, start, "FAIL", "no answer within " + CALL_TIMEOUT.toSeconds() + " s");
-            return;
+            r.timedOut = true;
+            return finish(r, start, "FAIL", "no answer within " + CALL_TIMEOUT.toSeconds() + " s");
         } catch (IOException | RuntimeException e) {
-            finish(r, start, "FAIL", "transport: " + e);
-            return;
+            return finish(r, start, "FAIL", "transport: " + e);
         }
         r.ms = (System.nanoTime() - start) / 1_000_000;
         if (message.containsKey("error")) {
-            finish(r, start, "FAIL", "JSON-RPC error: " + cut(Json.write(message.get("error")), 300));
-            return;
+            return finish(r, start, "FAIL", "JSON-RPC error: " + cut(Json.write(message.get("error")), 300));
         }
         Map<?, ?> result = message.get("result") instanceof Map<?, ?> m ? m : Map.of();
         r.isError = Boolean.TRUE.equals(result.get("isError"));
         String text = resultText(result);
         r.text = cut(text, 300);
+        r.timedOut = r.ms > CALL_TIMEOUT.toMillis() || r.isError && text.startsWith("the game did not answer");
         String status = "OK";
         String note = "";
         if (r.ms > CALL_TIMEOUT.toMillis()) {
@@ -355,7 +458,7 @@ public final class Smoke {
             note = "took " + r.ms + " ms";
         } else if (call.expect() == Expect.OK && r.isError) {
             status = "FAIL";
-            note = "error result where success was required";
+            note = r.timedOut ? "game thread timeout" : "error result where success was required";
         } else if (call.expect() == Expect.ERROR && !r.isError) {
             if (call.source().equals("built-in") && text.replace(" ", "").contains("\"loaded\":false")) {
                 // Spawn chunks are not always at 0,0; an unloaded chunk is a valid answer, not breakage.
@@ -387,18 +490,53 @@ public final class Smoke {
                 note = join(note, why);
             }
         }
+        if (!status.equals("FAIL") && !call.checks().isEmpty()) {
+            r.checks = call.checks().size();
+            String why = runChecks(call.checks(), text);
+            if (why != null) {
+                status = "FAIL";
+                note = join(note, why);
+                r.text = cut(text, 2000);
+            }
+        }
         r.status = status;
         r.note = note;
-        results.add(r);
-        System.out.printf("%-14s %-20s %6d ms  %s%n", status, call.tool(), r.ms, note);
+        return r;
     }
 
-    void finish(Result r, long start, String status, String note) {
+    static Result finish(Result r, long start, String status, String note) {
         r.ms = (System.nanoTime() - start) / 1_000_000;
         r.status = status;
         r.note = note;
-        results.add(r);
-        System.out.printf("%-14s %-20s %6d ms  %s%n", status, r.tool, r.ms, note);
+        return r;
+    }
+
+    /** Runs every value check on the answer; returns all failures joined, or null when all passed. */
+    static String runChecks(List<Check> checks, String text) {
+        Object answer = MISSING;
+        String notJson = null;
+        List<String> failed = new ArrayList<>();
+        for (Check check : checks) {
+            if (!check.raw() && answer == MISSING && notJson == null) {
+                try {
+                    answer = Json.parse(text);
+                } catch (RuntimeException e) {
+                    notJson = e.getMessage();
+                }
+            }
+            String why;
+            if (check.raw()) {
+                why = check.test(text);
+            } else if (notJson != null) {
+                why = "check " + check.text() + ": answer is not JSON (" + notJson + ")";
+            } else {
+                why = check.test(answer);
+            }
+            if (why != null) {
+                failed.add(why);
+            }
+        }
+        return failed.isEmpty() ? null : String.join("; ", failed);
     }
 
     /** All text content blocks of a tools/call result, joined. */
@@ -449,6 +587,171 @@ public final class Smoke {
         return s.length() <= max ? s : s.substring(0, max);
     }
 
+    // ---------------------------------------------------------------- value checks
+
+    /**
+     * One {@code path op value} check. Path segments: {@code key}, {@code [n]} (list index), {@code [key=value]}
+     * (first list element whose key has that value), {@code length} on a list (its size). {@code $text} is the raw
+     * answer text. A path that is not in the answer always fails.
+     */
+    record Check(String text, List<String> path, String op, Object expected) {
+
+        static final List<String> OPS = List.of("!=", ">=", "<=", "=", ">", "<", "~");
+
+        boolean raw() {
+            return path.size() == 1 && path.get(0).equals("$text");
+        }
+
+        static Check parse(String word) {
+            int depth = 0;
+            int at = -1;
+            for (int k = 0; k < word.length() && at < 0; k++) {
+                char c = word.charAt(k);
+                if (c == '[') {
+                    depth++;
+                } else if (c == ']') {
+                    depth--;
+                } else if (depth == 0 && "=!<>~".indexOf(c) >= 0) {
+                    at = k;
+                }
+            }
+            if (at <= 0) {
+                throw new IllegalArgumentException("not 'path op value' (op is = != >= <= > < ~): " + word);
+            }
+            final int opAt = at;
+            String op = OPS.stream().filter(o -> word.startsWith(o, opAt)).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("unknown operator in " + word));
+            String value = word.substring(at + op.length());
+            if (value.isEmpty()) {
+                throw new IllegalArgumentException("no value after the operator (use \"\" for an empty text): " + word);
+            }
+            Object expected = value(value);
+            if (Set.of(">=", "<=", ">", "<").contains(op) && !(expected instanceof Number)) {
+                throw new IllegalArgumentException(op + " needs a number: " + word);
+            }
+            return new Check(word, segments(word.substring(0, at)), op, expected);
+        }
+
+        static Object value(String v) {
+            if (v.startsWith("\"")) {
+                return Json.parse(v);
+            }
+            if (v.equals("null")) {
+                return null;
+            }
+            if (v.equals("true") || v.equals("false")) {
+                return Boolean.valueOf(v);
+            }
+            if (v.matches("-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?")) {
+                return Json.parse(v);
+            }
+            return v;
+        }
+
+        static List<String> segments(String path) {
+            if (path.equals("$text")) {
+                return List.of(path);
+            }
+            List<String> out = new ArrayList<>();
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("\\.?([A-Za-z0-9_$:-]+)|(\\[[^\\]]+\\])").matcher(path);
+            int pos = 0;
+            while (pos < path.length() && m.find(pos) && m.start() == pos && !(pos == 0 && path.startsWith("."))) {
+                out.add(m.group(1) != null ? m.group(1) : m.group(2));
+                pos = m.end();
+            }
+            if (pos != path.length() || out.isEmpty()) {
+                throw new IllegalArgumentException("bad path '" + path + "' (use a.b[0].c or list[key=value].c)");
+            }
+            return out;
+        }
+
+        /** The value at the path, or {@link #MISSING}. */
+        Object resolve(Object node) {
+            for (String seg : path) {
+                if (seg.startsWith("[") && node instanceof List<?> list) {
+                    String inner = seg.substring(1, seg.length() - 1);
+                    int eq = inner.indexOf('=');
+                    if (eq < 0) {
+                        int index = inner.matches("\\d{1,6}") ? Integer.parseInt(inner) : -1;
+                        node = index >= 0 && index < list.size() ? list.get(index) : MISSING;
+                    } else {
+                        String key = inner.substring(0, eq);
+                        Object want = value(inner.substring(eq + 1));
+                        Object found = MISSING;
+                        for (Object e : list) {
+                            if (e instanceof Map<?, ?> map && map.containsKey(key) && same(map.get(key), want)) {
+                                found = e;
+                                break;
+                            }
+                        }
+                        node = found;
+                    }
+                } else if (seg.equals("length") && node instanceof List<?> list) {
+                    node = (long) list.size();
+                } else if (!seg.startsWith("[") && node instanceof Map<?, ?> map && map.containsKey(seg)) {
+                    node = map.get(seg);
+                } else {
+                    node = MISSING;
+                }
+                if (node == MISSING) {
+                    return MISSING;
+                }
+            }
+            return node;
+        }
+
+        /** Why the check failed on this answer (a parsed JSON value, or the raw text for $text), or null. */
+        String test(Object answer) {
+            Object actual = raw() ? answer : resolve(answer);
+            if (actual == MISSING) {
+                return text + " failed: not in the answer";
+            }
+            boolean ok = switch (op) {
+                case "=" -> same(actual, expected);
+                case "!=" -> !same(actual, expected);
+                case "~" -> contains(actual, expected);
+                default -> actual instanceof Number a && compare(a, (Number) expected, op);
+            };
+            return ok ? null : text + " failed: actual " + cut(Json.write(actual), 200);
+        }
+
+        static boolean same(Object actual, Object expected) {
+            if (actual instanceof Number a && expected instanceof Number e) {
+                return order(a, e) == 0;
+            }
+            return java.util.Objects.equals(actual, expected);
+        }
+
+        /** Exact for longs and finite doubles (2000000 equals 2.0E6); NaN and infinities fall back to double. */
+        static int order(Number a, Number e) {
+            try {
+                return new java.math.BigDecimal(a.toString()).compareTo(new java.math.BigDecimal(e.toString()));
+            } catch (NumberFormatException nonFinite) {
+                return Double.compare(a.doubleValue(), e.doubleValue());
+            }
+        }
+
+        static boolean compare(Number a, Number e, String op) {
+            int c = order(a, e);
+            return switch (op) {
+                case ">=" -> c >= 0;
+                case "<=" -> c <= 0;
+                case ">" -> c > 0;
+                default -> c < 0;
+            };
+        }
+
+        /** Text contains the value; a list has an element equal to (or a text containing) it; else JSON text. */
+        static boolean contains(Object actual, Object expected) {
+            String want = expected instanceof String w ? w : Json.write(expected);
+            if (actual instanceof List<?> list) {
+                return list.stream().anyMatch(e -> same(e, expected) || e instanceof String el && el.contains(want));
+            }
+            return (actual instanceof String a ? a : Json.write(actual)).contains(want);
+        }
+    }
+
     // ---------------------------------------------------------------- report
 
     void writeReport(Path out, Instant started, List<String> tools, boolean passed) throws IOException {
@@ -460,6 +763,7 @@ public final class Smoke {
         report.put("tool_count", tools.size());
         report.put("tools", tools);
         report.put("problems", problems);
+        report.put("pending_lines", pendingLines);
         List<Object> calls = new ArrayList<>();
         for (Result r : results) {
             Map<String, Object> c = new LinkedHashMap<>();
@@ -471,6 +775,8 @@ public final class Smoke {
             c.put("note", r.note);
             c.put("duration_ms", r.ms);
             c.put("is_error", r.isError);
+            c.put("checks", r.checks);
+            c.put("attempts", r.attempts);
             c.put("text", r.text);
             calls.add(c);
         }
@@ -486,16 +792,24 @@ public final class Smoke {
         System.out.println();
         System.out.printf("%-14s %-20s %8s  %s%n", "STATUS", "TOOL", "MS", "NOTE");
         for (Result r : results) {
-            System.out.printf("%-14s %-20s %8d  %s%n", r.status, r.tool, r.ms, cut(r.note, 80));
+            System.out.printf("%-14s %-20s %8d  %s%n", r.status, r.tool, r.ms, cut(r.note, 160));
         }
         long fails = results.stream().filter(r -> r.status.equals("FAIL")).count();
         long expected = results.stream().filter(r -> r.status.equals("EXPECTED-ERROR")).count();
+        long warmups = results.stream().filter(r -> r.status.equals("WARMUP-FAIL")).count();
+        int checks = results.stream().mapToInt(r -> r.checks).sum();
         System.out.println();
         for (String p : problems) {
             System.out.println("PROBLEM: " + p);
         }
-        System.out.printf("%d calls, %d failed, %d expected errors, %d other problems%n",
-                results.size(), fails, expected, problems.size());
+        System.out.printf("%d calls, %d failed, %d expected errors, %d value checks, %d other problems%n",
+                results.size(), fails, expected, checks, problems.size());
+        if (warmups > 0) {
+            System.out.println(warmups + " warm-up call(s) failed (not counted)");
+        }
+        if (pendingLines > 0) {
+            System.out.println(pendingLines + " #R3 line(s) skipped: tools not written yet");
+        }
         System.out.println("report: " + out.toAbsolutePath());
         System.out.println(passed ? "SMOKE TEST PASSED" : "SMOKE TEST FAILED");
     }
@@ -519,6 +833,15 @@ public final class Smoke {
                 throw p.error("trailing text");
             }
             return value;
+        }
+
+        /** End index of the JSON object at the start of text (setup lines carry checks after it). */
+        static int prefixEnd(String text) {
+            Json p = new Json(text);
+            if (!(p.value() instanceof Map<?, ?>)) {
+                throw new IllegalArgumentException("the arguments must be a JSON object");
+            }
+            return p.i;
         }
 
         private IllegalArgumentException error(String what) {
