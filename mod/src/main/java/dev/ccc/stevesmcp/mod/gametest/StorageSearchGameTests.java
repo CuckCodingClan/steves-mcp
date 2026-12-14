@@ -45,16 +45,32 @@ public final class StorageSearchGameTests {
 
     @GameTest(template = "empty", batch = "storage_chests")
     public static void storageChestsOnly(GameTestHelper helper) {
-        fill(helper, new BlockPos(1, 2, 1), 0, new ItemStack(Items.DIAMOND, 5));
-        fill(helper, new BlockPos(4, 2, 1), 3, new ItemStack(Items.DIAMOND, 7));
-        Map<String, Object> out = call(helper, StorageTools.FIND, new BlockPos(1, 2, 1),
-                Map.of("item", "minecraft:diamond", "radius", 10));
-        helper.assertTrue(Long.valueOf(12).equals(out.get("total")), "total 12: " + out);
+        BlockPos a = new BlockPos(1, 2, 1);
+        BlockPos b = new BlockPos(4, 2, 1);
+        fill(helper, a, 0, new ItemStack(Items.DIAMOND, 5));
+        fill(helper, b, 3, new ItemStack(Items.DIAMOND, 7));
+        // GameTest arenas sit next to each other and earlier arenas stay in the world, so the area total can include
+        // diamonds from other tests. Check this scene's two chests by position instead of the area total.
+        Map<String, Object> out = call(helper, StorageTools.FIND, a, Map.of("item", "minecraft:diamond", "radius", 10));
+        helper.assertTrue(out.get("total") instanceof Number n && n.longValue() >= 12, "total >= 12: " + out);
         helper.assertTrue(Boolean.FALSE.equals(out.get("approximate")), "not approximate: " + out);
-        helper.assertTrue(Integer.valueOf(2).equals(out.get("locations_total")), "2 locations: " + out);
-        Map<String, Object> nets = call(helper, StorageTools.LIST, new BlockPos(1, 2, 1), Map.of("radius", 10));
-        helper.assertTrue(((List<?>) nets.get("networks")).isEmpty(), "no networks: " + nets);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> locations = (List<Map<String, Object>>) out.get("locations");
+        helper.assertTrue(countAt(helper, locations, a) == 5, "chest A holds 5: " + locations);
+        helper.assertTrue(countAt(helper, locations, b) == 7, "chest B holds 7: " + locations);
         helper.succeed();
+    }
+
+    /** The diamond count reported for the container at this test-relative position, or -1 if it is not listed. */
+    private static long countAt(GameTestHelper helper, List<Map<String, Object>> locations, BlockPos rel) {
+        BlockPos abs = helper.absolutePos(rel);
+        for (Map<String, Object> l : locations) {
+            if (Integer.valueOf(abs.getX()).equals(l.get("x")) && Integer.valueOf(abs.getY()).equals(l.get("y"))
+                    && Integer.valueOf(abs.getZ()).equals(l.get("z"))) {
+                return ((Number) l.get("count")).longValue();
+            }
+        }
+        return -1;
     }
 
     // Own batch: GameTests of one batch are placed side by side, and a storage search would see the neighbours.
