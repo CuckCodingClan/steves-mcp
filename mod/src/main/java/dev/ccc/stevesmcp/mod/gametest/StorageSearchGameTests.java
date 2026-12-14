@@ -47,8 +47,10 @@ public final class StorageSearchGameTests {
     public static void storageChestsOnly(GameTestHelper helper) {
         fill(helper, new BlockPos(1, 2, 1), 0, new ItemStack(Items.DIAMOND, 5));
         fill(helper, new BlockPos(4, 2, 1), 3, new ItemStack(Items.DIAMOND, 7));
+        // Small radius: arenas of earlier batches stay in the world next to this one (the AE2 storage scene holds
+        // 147 diamonds), and the two chests here are 3 blocks apart.
         Map<String, Object> out = call(helper, StorageTools.FIND, new BlockPos(1, 2, 1),
-                Map.of("item", "minecraft:diamond", "radius", 10));
+                Map.of("item", "minecraft:diamond", "radius", 4));
         helper.assertTrue(Long.valueOf(12).equals(out.get("total")), "total 12: " + out);
         helper.assertTrue(Boolean.FALSE.equals(out.get("approximate")), "not approximate: " + out);
         helper.assertTrue(Integer.valueOf(2).equals(out.get("locations_total")), "2 locations: " + out);
