@@ -90,6 +90,21 @@ are skipped, no block entity means no capability lookup, work is capped (4096 bl
 `scan.truncated_reason`). Items only (no fluids or chemicals), items inside items are not opened. QIO frequency
 names are player text: cleaned, answer `untrusted: true`.
 
+## Crafting check (always available)
+
+Group `crafting`. Recipes come from the same snapshot as `get_recipes`; stock from the chosen source.
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `check_craft` | `item`, optional `count` (default 1), optional `recipe` id (default: first `minecraft:crafting*` recipe, else the first), a source: `x/y/z` (+`dimension`) of any AE2 or RS network block, or `player` (inventory + offhand), or `source: around` with `x/y/z` or `player` and `radius` (1-64, default 16; chests, drawers and networks via the `find_item_everywhere` engine) | `recipe` (`id`, `type`, `result_count`), `crafts`, `produces`, `ingredients` (`options` first 5 ids, `alternatives`, `tags`, `needed`, `have`, `missing`, and for a network `craftable_by_network`), `can_craft`, `max_crafts`, `max_items`, `source`, `levels: 1`, `approximate`, `recipes_total`, `other_recipes` |
+
+One level only: a missing ingredient is not expanded into its own recipe, and `craftable_by_network` only says a
+pattern exists. Identical ingredient slots are added up (stick: 2 planks per craft). An ingredient with tags counts
+every item of its tags (at most 256 per tag); two different ingredient rows that accept the same item are counted
+separately (`approximate`). Item stock only, exact item ids (components ignored). Player and network sources need an
+online player and a powered, booted network (an error names `list_networks` / `rs_network_info` otherwise); the
+`around` source runs at most 24 searches per call and reports `approximate` when a search was cut.
+
 ## Applied Energistics 2 (`ae2`)
 
 A network is addressed by the position of any block that belongs to it (controller, drive, cable,
