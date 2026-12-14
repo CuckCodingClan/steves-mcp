@@ -11,7 +11,23 @@ import com.minecolonies.core.colony.requestsystem.management.manager.StandardReq
 import java.lang.reflect.Field;
 import java.util.Map;
 
-/** MineColonies 1.1.1374 exposes only get-or-create store accessors. Fall back to unavailable, never to those getters. */
+/**
+ * MineColonies 1.1.1374 exposes only get-or-create store accessors. Fall back to unavailable, never to those getters.
+ *
+ * <p>Read paths (checked against the 1.1.1374 jar's field table and tag v1.21.1-1.1.1374-snapshot):
+ * <ul>
+ * <li>store map: reflection, {@code StandardDataStoreManager.storeMap} (private final Map). The only public read,
+ *     {@code IDataStoreManager.get(token, type)}, puts a new store when the token is missing.</li>
+ * <li>request index: reflection, {@code StandardRequestManager.requestIdentitiesDataStoreId} (private IToken).
+ *     Public {@code IStandardRequestManager.getRequestIdentitiesDataStore()} and
+ *     {@code IRequestHandler.getRequestOrNull} both go through that get-or-create call.</li>
+ * <li>building store: reflection, {@code AbstractBuilding.rsDataStoreToken} (private IToken). Public
+ *     {@code IBuilding.getCitizenForRequest} and {@code getRequesterDisplayName} use the private get-or-create
+ *     {@code AbstractBuilding.getDataStore()}.</li>
+ * <li>the stores themselves: public API ({@code IRequestIdentitiesDataStore.getIdentities},
+ *     {@code IRequestSystemBuildingDataStore.getCitizensByRequest}), plain map reads.</li>
+ * </ul>
+ */
 final class RequestStores {
     private static final Field STORES = field(StandardDataStoreManager.class, "storeMap");
     private static final Field IDENTITIES = field(StandardRequestManager.class, "requestIdentitiesDataStoreId");
