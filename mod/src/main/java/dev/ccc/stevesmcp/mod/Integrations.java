@@ -23,6 +23,7 @@ public final class Integrations {
             dev.ccc.stevesmcp.mod.integration.containers.BackpacksIntegration::new,
             dev.ccc.stevesmcp.mod.integration.colonies.ColoniesIntegration::new,
             dev.ccc.stevesmcp.mod.integration.containers.ContainersIntegration::new,
+            dev.ccc.stevesmcp.mod.integration.energy.EnergyIntegration::new,
             dev.ccc.stevesmcp.mod.integration.ftb.FtbChunksIntegration::new,
             dev.ccc.stevesmcp.mod.integration.ftb.FtbQuestsIntegration::new,
             dev.ccc.stevesmcp.mod.integration.ftb.FtbTeamsIntegration::new,

@@ -74,7 +74,7 @@ final class MekanismMultiblockScan {
         data.getFluidTanks(null).forEach(t -> fluids.add(MekanismBlockScan.fluid(t.getFluid(), t.getCapacity())));
     }
 
-    private static @Nullable MultiblockData data(BlockEntity be) {
+    static @Nullable MultiblockData data(BlockEntity be) {
         if (be instanceof IMultiblock<?> mb) {
             return mb.getMultiblock();
         }
