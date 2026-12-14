@@ -17,6 +17,39 @@ Common result conventions:
   a whole list; totals and paging may still count the skipped ones. Registry ids that a mod never
   registered appear as `unregistered:<java class name>`.
 
+## Which tool for which question
+
+Typical player questions and the tool chain that answers them. Tools marked *(planned)* are not on `main`
+yet; a client should only use tools that `tools/list` shows. Item names in a question ("iron", "ME
+controller") become ids with `resolve_item` first.
+
+| Question | Tools |
+|---|---|
+| Where is my X? How much X do we have? | `resolve_item` → `find_item_everywhere` (player or position) |
+| What is in this chest / drawer / machine? | `read_container`; nearby blocks: `find_containers`, `find_item` |
+| What is in my network? Which networks are near me? | `list_networks` → `ae2_list_items` / `rs_list_items` / `mek_qio_items` at the reported position |
+| How many X are in the ME / RS system? | `ae2_get_item` / `rs_get_item` (any block of the network) |
+| What is the system crafting? Can it autocraft X? | `ae2_crafting_jobs` / `rs_crafting_jobs`; `ae2_list_craftables` / `rs_list_craftables` |
+| Can I craft X? What is missing? | `check_craft` (player, network or `source: around`); recipe detail: `get_recipes` |
+| How much power do we have? | `energy_overview`; Flux Networks: `flux_list_networks` → `flux_network_info` *(planned)* |
+| Is my Mekanism machine / induction matrix running? | `mek_read_block` |
+| Why is the server lagging? | `tick_report`, then `server_info` for TPS per dimension |
+| Who owns this place? Is it force-loaded? | `who_owns_here`; `ftb_claim_at`, `ftb_team_claims` |
+| What is in my inventory / backpack? | `get_player_inventory`, `read_backpack` |
+| Where is player Y? When was Y last online? | `get_player` (online), `get_offline_player` (offline) |
+| Who is online? | `list_players` |
+| What does my colony need? Why is the builder stuck? | `colony_list` → `colony_requests` (`group_by: item`), `colony_work_orders`; `colony_needs` *(planned)* |
+| How is my colony doing? | `colony_info`, `colony_citizens`, `colony_buildings` → `colony_building`, `colony_research` |
+| Which quests can I do next? | `ftb_quest_progress` (player), then `ftb_quest` for one quest |
+| Which team is Y in? | `ftb_list_teams`, `ftb_team` (player) |
+| Where is the nearest waystone? | `nearest_waystone`, `list_waystones` *(planned)* |
+| What block is this? What is around me? | `get_block`, `query_blocks` (small box or player radius), `list_entities` |
+| What happened in chat? Who died? | `read_events` (keep the cursor) |
+| Did a mod throw errors? | `read_log` (`level: ERROR` or `search`) |
+| Is mod Z installed? What is the time / weather? | `list_mods`; `get_world_state` |
+
+An answer with `"loaded": false` means the chunk is not loaded: the contents are unknown, not empty.
+
 ## Server and world (always available)
 
 | Tool | Arguments | Returns |
