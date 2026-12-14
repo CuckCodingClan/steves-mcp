@@ -65,7 +65,7 @@ class WorldToolsTest {
         Map<String, Object> p = call(t, "get_player", Map.of("player", "Steve"));
         assertEquals(7, p.get("xp_level"));
         assertEquals("minecraft:speed", list(p.get("effects")).get(0).get("effect"));
-        assertNull(p.get("spawn"));
+        assertEquals(Map.of("dimension", "minecraft:overworld", "x", 10, "y", 64, "z", 20), p.get("spawn"));
     }
 
     @Test
