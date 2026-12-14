@@ -11,5 +11,6 @@ public enum Capability {
     FTB_TEAMS,
     FTB_CHUNKS,
     FTB_QUESTS,
-    MEKANISM, STORAGE
+    MEKANISM, STORAGE,
+    PERFORMANCE
 }
