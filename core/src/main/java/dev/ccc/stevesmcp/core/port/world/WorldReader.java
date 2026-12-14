@@ -26,8 +26,10 @@ public interface WorldReader {
                          String gameMode, double health, int food) {
     }
 
+    /** {@code spawn}, {@code playTimeTicks} and {@code deaths} are null when not saved or not known. */
     record OfflinePlayer(String uuid, String dimension, double x, double y, double z, String lastSeen,
-                         Double health, Integer xpLevel, List<Slot> inventory, int enderChestCount) {
+                         Double health, Integer xpLevel, List<Slot> inventory, int enderChestCount,
+                         Spawn spawn, Long playTimeTicks, Integer deaths) {
     }
 
     record Effect(String id, int amplifier, int durationTicks) {
@@ -36,8 +38,20 @@ public interface WorldReader {
     record Spawn(String dimension, int x, int y, int z) {
     }
 
-    /** {@code spawn} is null when the player has no respawn point. */
-    record PlayerDetail(PlayerSummary summary, int xpLevel, List<Effect> effects, Spawn spawn) {
+    /**
+     * {@code spawn} is null when the player has no respawn point; {@code heldItem} is null for an empty main hand;
+     * {@code ownership} is the merged {@link OwnershipProvider} answer at the player's position (empty if none).
+     */
+    record PlayerDetail(PlayerSummary summary, int xpLevel, List<Effect> effects, Spawn spawn, StackInfo heldItem,
+                        String biome, Map<String, Object> ownership) {
+    }
+
+    /** An item, block or fluid: {@code name} is the English display name (null if the game has none). */
+    record NamedEntry(String id, String name, String kind, String mod) {
+    }
+
+    /** {@code loaded} is false when the chunk is not loaded (colony owners are then unknown). */
+    record Ownership(boolean loaded, Map<String, Object> owners) {
     }
 
     /**
@@ -98,6 +112,12 @@ public interface WorldReader {
     PlayerInventory getPlayerInventory(String name, boolean detail);
 
     Page<String> listRegistry(String registry, String search, int offset, int limit);
+
+    /** Every item, block (without an item form) and fluid of the given kinds ({@code item|block|fluid}), unsorted. */
+    List<NamedEntry> namedEntries(List<String> kinds);
+
+    /** Claim and colony owners of a position, from the optional providers. Never loads a chunk. */
+    Ownership ownership(BlockPosition pos);
 
     WorldState worldState(String dimension, boolean includeRules);
 

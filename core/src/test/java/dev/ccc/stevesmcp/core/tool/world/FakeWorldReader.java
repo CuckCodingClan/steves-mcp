@@ -32,7 +32,10 @@ final class FakeWorldReader implements WorldReader {
     @Override
     public PlayerDetail getPlayer(String name) {
         online(name);
-        return new PlayerDetail(STEVE, 7, List.of(new Effect("minecraft:speed", 1, 200)), null);
+        return new PlayerDetail(STEVE, 7, List.of(new Effect("minecraft:speed", 1, 200)),
+                new Spawn("minecraft:overworld", 10, 64, 20),
+                new StackInfo("minecraft:diamond_pickaxe", 1, "Evil\nname", null), "minecraft:plains",
+                ownership(new BlockPosition("minecraft:overworld", 1, 64, -6)).owners());
     }
 
     @Override
@@ -43,7 +46,8 @@ final class FakeWorldReader implements WorldReader {
         var stacks = java.util.stream.IntStream.range(0, 25)
                 .mapToObj(i -> new Slot(i, null, new StackInfo("minecraft:stone", i + 1L, null, null))).toList();
         return new OfflinePlayer("00000000-0000-0000-0000-000000000002", "minecraft:the_nether", 12, 72, -3,
-                "2026-01-02T03:04:05Z", 16.0, 4, stacks, 3);
+                "2026-01-02T03:04:05Z", 16.0, 4, stacks, 3,
+                new Spawn("minecraft:overworld", 1, 2, 3), 72000L, 5);
     }
 
     @Override
@@ -66,6 +70,32 @@ final class FakeWorldReader implements WorldReader {
         List<String> ids = List.of("minecraft:chest", "minecraft:stone", "minecraft:trapped_chest").stream()
                 .filter(id -> id.contains(search)).toList();
         return Page.of(ids, offset, limit);
+    }
+
+    /** Entries: diamond, diamond block, a Diamond Pickaxe, deepslate diamond ore, water. */
+    static final List<NamedEntry> ENTRIES = List.of(
+            new NamedEntry("minecraft:diamond_block", "Block of Diamond", "block", "minecraft"),
+            new NamedEntry("minecraft:diamond_pickaxe", "Diamond Pickaxe", "item", "minecraft"),
+            new NamedEntry("minecraft:diamond", "Diamond", "item", "minecraft"),
+            new NamedEntry("minecraft:diamond", "Diamond", "block", "minecraft"),
+            new NamedEntry("mekanism:ingot_osmium", "Osmium Ingot", "item", "mekanism"),
+            new NamedEntry("minecraft:water", "Water", "fluid", "minecraft"));
+
+    @Override
+    public List<NamedEntry> namedEntries(List<String> kinds) {
+        return ENTRIES.stream().filter(e -> kinds.contains(e.kind())).toList();
+    }
+
+    /** Claimed at chunk x=0,z=-1 (x 0..15, z -16..-1); everything else unclaimed. x > 1000 is unloaded. */
+    @Override
+    public Ownership ownership(BlockPosition pos) {
+        if (pos.x() > 1000) {
+            return new Ownership(false, Map.of());
+        }
+        if (pos.x() >= 0 && pos.x() < 16 && pos.z() < 0 && pos.z() >= -16) {
+            return new Ownership(true, Map.of("claim", Map.of("team", "Bad\u0007Team", "force_loaded", true)));
+        }
+        return new Ownership(true, Map.of());
     }
 
     @Override

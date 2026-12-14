@@ -99,16 +99,12 @@ final class WorldAnswers {
             effects.add(m);
         }
         out.put("effects", effects);
-        if (d.spawn() == null) {
-            out.put("spawn", null);
-        } else {
-            Map<String, Object> s = new LinkedHashMap<>();
-            s.put("dimension", d.spawn().dimension());
-            s.put("x", d.spawn().x());
-            s.put("y", d.spawn().y());
-            s.put("z", d.spawn().z());
-            out.put("spawn", s);
-        }
+        out.put("spawn", spawn(d.spawn()));
+        out.put("held_item", d.heldItem() == null ? null : stack(d.heldItem()));
+        out.put("biome", d.biome());
+        Map<String, Object> own = d.ownership() == null ? Map.of() : d.ownership();
+        out.put("claim", WorldLookups.cleaned(own.get("claim")));
+        out.put("colony", WorldLookups.cleaned(own.get("colony")));
         return out;
     }
 
@@ -122,6 +118,9 @@ final class WorldAnswers {
         out.put("last_seen", p.lastSeen());
         out.put("health", p.health() == null ? null : round(p.health()));
         out.put("xp_level", p.xpLevel());
+        out.put("spawn", spawn(p.spawn()));
+        out.put("play_time_ticks", p.playTimeTicks());
+        out.put("deaths", p.deaths());
         var top = p.inventory().stream().sorted(java.util.Comparator
                 .comparingLong((WorldReader.Slot s) -> s.stack().count()).reversed()
                 .thenComparing(s -> s.stack().item()).thenComparingInt(WorldReader.Slot::slot)).limit(20).toList();
@@ -133,6 +132,18 @@ final class WorldAnswers {
         out.put("ender_chest_count", p.enderChestCount());
         out.put("untrusted", anyUntrusted(List.of(top)));
         return out;
+    }
+
+    private static Map<String, Object> spawn(WorldReader.Spawn sp) {
+        if (sp == null) {
+            return null;
+        }
+        Map<String, Object> s = new LinkedHashMap<>();
+        s.put("dimension", sp.dimension());
+        s.put("x", sp.x());
+        s.put("y", sp.y());
+        s.put("z", sp.z());
+        return s;
     }
 
     static double round(double value) {

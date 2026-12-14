@@ -47,8 +47,8 @@ class WorldToolsTest {
     @Test
     void descriptorsAreWorldCapabilityAndUnique() {
         WorldTools t = tools();
-        assertEquals(12, t.tools().size());
-        assertEquals(12, t.tools().stream().map(ToolDescriptor::name).distinct().count());
+        assertEquals(14, t.tools().size());
+        assertEquals(14, t.tools().stream().map(ToolDescriptor::name).distinct().count());
         assertTrue(t.tools().stream().allMatch(d -> d.capability() == Capability.WORLD));
         assertEquals(Capability.WORLD, t.capability());
     }
@@ -156,6 +156,82 @@ class WorldToolsTest {
         assertEquals(2, out.get("total"));
         assertEquals(true, out.get("has_more"));
         assertThrows(ToolArgException.class, () -> call(tools(), "list_registry", Map.of("registry", "minecraft:nope")));
+    }
+
+    @Test
+    void getPlayerHasHeldItemBiomeSpawnAndOwners() {
+        Map<String, Object> p = call(tools(), "get_player", Map.of("player", "Steve"));
+        assertEquals("minecraft:plains", p.get("biome"));
+        assertEquals("minecraft:diamond_pickaxe", ((Map<?, ?>) p.get("held_item")).get("item"));
+        assertEquals(10, ((Map<?, ?>) p.get("spawn")).get("x"));
+        assertEquals(true, ((Map<?, ?>) p.get("claim")).get("force_loaded"));
+        assertEquals(null, p.get("colony"));
+        assertEquals(false, ((Map<?, ?>) p.get("claim")).get("team").toString().contains("\u0007"));
+    }
+
+    @Test
+    void offlinePlayerHasSpawnPlaytimeAndDeaths() {
+        Map<String, Object> out = call(tools(), "get_offline_player", Map.of("player", "Alex"));
+        assertEquals(72000L, out.get("play_time_ticks"));
+        assertEquals(5, out.get("deaths"));
+        assertEquals(3, ((Map<?, ?>) out.get("spawn")).get("z"));
+    }
+
+    @Test
+    void resolveItemRanksExactNameFirst() {
+        Map<String, Object> out = call(tools(), "resolve_item", Map.of("text", "Diamond"));
+        var m = list(out.get("matches"));
+        assertEquals("minecraft:diamond", m.get(0).get("id"));
+        assertEquals("item", m.get(0).get("kind"));
+        assertEquals("minecraft", m.get(0).get("mod"));
+        assertEquals("minecraft:diamond", m.get(1).get("id"));
+        assertEquals("block", m.get(1).get("kind"));
+        assertEquals("minecraft:diamond_pickaxe", m.get(2).get("id")); // prefix before substring
+        assertEquals("minecraft:diamond_block", m.get(3).get("id"));
+        assertEquals(4, out.get("total"));
+    }
+
+    @Test
+    void resolveItemLimitKindAndNoMatch() {
+        WorldTools t = tools();
+        Map<String, Object> out = call(t, "resolve_item", Map.of("text", "diamond", "limit", 1));
+        assertEquals(1, list(out.get("matches")).size());
+        assertEquals(true, out.get("has_more"));
+        assertTrue(out.containsKey("truncated_reason"));
+        assertEquals("minecraft:water", list(call(t, "resolve_item", Map.of("text", "water", "kind", "fluid"))
+                .get("matches")).get(0).get("id"));
+        assertEquals("mekanism:ingot_osmium", list(call(t, "resolve_item", Map.of("text", "osmium")).get("matches"))
+                .get(0).get("id"));
+        assertEquals(List.of(), list(call(t, "resolve_item", Map.of("text", "zzz")).get("matches")));
+        assertThrows(ToolArgException.class, () -> call(t, "resolve_item", Map.of("text", "  ")));
+        assertThrows(ToolArgException.class, () -> call(t, "resolve_item", Map.of("text", "a", "kind", "mob")));
+    }
+
+    @Test
+    void listRegistryNameSearch() {
+        WorldTools t = tools();
+        Map<String, Object> out = call(t, "list_registry",
+                Map.of("registry", "minecraft:item", "name_search", "diamond pickaxe"));
+        assertEquals("minecraft:diamond_pickaxe", list(out.get("items")).get(0).get("id"));
+        assertEquals("Diamond Pickaxe", list(out.get("items")).get(0).get("name"));
+        assertThrows(ToolArgException.class, () -> call(t, "list_registry",
+                Map.of("registry", "minecraft:entity_type", "name_search", "pig")));
+    }
+
+    @Test
+    void whoOwnsHere() {
+        WorldTools t = tools();
+        Map<String, Object> claimed = call(t, "who_owns_here", Map.of("x", 1, "y", 64, "z", -6));
+        assertEquals(true, ((Map<?, ?>) claimed.get("claim")).get("force_loaded"));
+        assertEquals(true, claimed.get("untrusted"));
+        Map<String, Object> free = call(t, "who_owns_here", Map.of("x", 500, "y", 64, "z", 500));
+        assertEquals(null, free.get("claim"));
+        assertEquals(null, free.get("colony"));
+        assertEquals(false, free.get("untrusted"));
+        assertTrue(free.get("hint").toString().contains("unclaimed"));
+        assertEquals(false, call(t, "who_owns_here", Map.of("x", 2000, "y", 64, "z", 0)).get("chunk_loaded"));
+        assertEquals(true, call(t, "who_owns_here", Map.of("player", "Steve")).get("untrusted"));
+        assertThrows(ToolArgException.class, () -> call(t, "who_owns_here", Map.of()));
     }
 
     @Test

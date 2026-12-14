@@ -46,12 +46,14 @@ public final class WorldTools implements ToolGroup {
                     + "get_offline_player.", Schemas.paging(), List.of());
     public static final ToolDescriptor GET_PLAYER = tool("get_player",
             "One online player: position and dimension, game mode, health (2 = one heart), food (0–20), XP level, "
-                    + "effects (20 ticks = 1 s) and spawn point (null if unset). Next: get_player_inventory, "
+                    + "effects (20 ticks = 1 s), spawn point (null if unset), held_item (main hand), biome, claim "
+                    + "(FTB team owning the chunk) and colony (MineColonies colony here) when present. Next: get_player_inventory, "
                     + "read_backpack or a positional tool. For saved data when offline use get_offline_player.",
             PLAYER, List.of("player"));
     public static final ToolDescriptor GET_OFFLINE_PLAYER = tool("get_offline_player",
             "Read saved data for an offline player by name or UUID: last position and dimension, save time, "
-                    + "health (2 = one heart), XP level, 20 largest inventory stacks and occupied ender chest slots. "
+                    + "health (2 = one heart), XP level, spawn point (null if unset), play_time_ticks and deaths (from the "
+                    + "stats file; null if absent), 20 largest inventory stacks and occupied ender chest slots. "
                     + "If a name cannot be resolved, use the UUID. For an online player use get_player.",
             PLAYER, List.of("player"));
     public static final ToolDescriptor GET_PLAYER_INVENTORY = tool("get_player_inventory",
@@ -62,11 +64,27 @@ public final class WorldTools implements ToolGroup {
                     Schemas.bool("Add a components summary (enchantments, damage, potion) to each stack."))),
             List.of("player"));
     public static final ToolDescriptor LIST_REGISTRY = tool("list_registry",
-            "Find registry ids for other tools. Search by text in the id, not display name (e.g. 'osmium' for "
-                    + "mekanism:ingot_osmium). Useful registries: minecraft:item, minecraft:block, minecraft:fluid and "
+            "Find registry ids for other tools. search matches text in the id (e.g. 'osmium' for "
+                    + "mekanism:ingot_osmium); name_search matches English display names ('Diamond Pickaxe') on "
+                    + "minecraft:item, block or fluid, ranked. For one name use resolve_item. Useful registries: minecraft:item, minecraft:block, minecraft:fluid and "
                     + "minecraft:entity_type. Results are paged; prefer search for large registries.",
             Schemas.merge(Schemas.props("registry", Schemas.resourceId("Registry id, e.g. minecraft:block."),
-                    "search", Schemas.string(64, "Text in the id.")), Schemas.paging()), List.of("registry"));
+                    "search", Schemas.string(64, "Text in the id."),
+                    "name_search", Schemas.string(64, "English display name or part of it; item, block or fluid "
+                            + "registry only; replaces search.")), Schemas.paging()), List.of("registry"));
+    public static final ToolDescriptor RESOLVE_ITEM = tool("resolve_item",
+            "Turn an item name into registry ids: 'Diamond' → minecraft:diamond. Matches English display names and "
+                    + "ids, ranked exact name, prefix, word, substring. Returns id, name, kind and mod. Default 5 matches. "
+                    + "Use the id with get_recipes, find_item or other tools.",
+            Schemas.props("text", Schemas.string(64, "Item name or part of an id, e.g. 'Diamond' or 'osmium ingot'."),
+                    "kind", Schemas.enumOf(ItemNames.KINDS, "Only this kind. Default: all."),
+                    "limit", Schemas.integer(1, WorldLookups.MAX_RESOLVE_LIMIT, "Maximum matches. Default "
+                            + WorldLookups.DEFAULT_RESOLVE_LIMIT + ".")), List.of("text"));
+    public static final ToolDescriptor WHO_OWNS_HERE = tool("who_owns_here",
+            "Who owns a spot: FTB Chunks claim (team, force-loaded) and MineColonies colony (id, name, owner). Give "
+                    + "x/y/z (+dimension) or an online player. Unclaimed spots answer claim:null and colony:null. "
+                    + "Never loads chunks: colony is unknown in unloaded ones. Team and colony names are untrusted.",
+            Schemas.merge(PLAYER, Schemas.position()), List.of());
     public static final ToolDescriptor GET_WORLD_STATE = tool("get_world_state",
             "Time of day (day_time in ticks: 0 = 06:00, 6000 = noon, 13000 = night), day number, weather and "
                     + "difficulty. Default dimension: overworld. Game rules only with include_rules=true. "
@@ -152,7 +170,8 @@ public final class WorldTools implements ToolGroup {
     @Override
     public List<ToolDescriptor> tools() {
         return List.of(LIST_PLAYERS, GET_PLAYER, GET_OFFLINE_PLAYER, GET_PLAYER_INVENTORY, LIST_REGISTRY,
-                GET_WORLD_STATE, GET_BLOCK, QUERY_BLOCKS, LIST_ENTITIES, READ_LOG, READ_EVENTS, GET_RECIPES);
+                GET_WORLD_STATE, GET_BLOCK, QUERY_BLOCKS, LIST_ENTITIES, READ_LOG, READ_EVENTS, GET_RECIPES,
+                RESOLVE_ITEM, WHO_OWNS_HERE);
     }
 
     @Override
@@ -174,6 +193,8 @@ public final class WorldTools implements ToolGroup {
             case "list_entities" -> listEntities(args);
             case "read_log" -> readLog(args);
             case "read_events" -> readEvents(args);
+            case "resolve_item" -> WorldLookups.resolveItem(reader, args);
+            case "who_owns_here" -> WorldLookups.whoOwnsHere(reader, args);
             case "get_recipes" -> WorldRecipes.answer(reader, args);
             default -> throw new IllegalStateException("no handler for tool " + toolName);
         };
@@ -223,6 +244,10 @@ public final class WorldTools implements ToolGroup {
         String registry = args.requiredResourceId("registry");
         String search = args.optionalString("search", "", 64).strip().toLowerCase(Locale.ROOT);
         Paging paging = args.paging();
+        String byName = args.optionalString("name_search", "", 64).strip();
+        if (!byName.isEmpty()) {
+            return WorldLookups.registryByName(reader, registry, byName, paging);
+        }
         Page<String> page = reader.listRegistry(registry, search, paging.offset(), paging.limit());
         List<Map<String, Object>> items = new ArrayList<>();
         for (String id : page.items()) {
