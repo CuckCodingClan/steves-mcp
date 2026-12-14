@@ -46,6 +46,7 @@ created, in registration order, minus `disabledTools`.
 | `ENERGY` | `EnergyReader` | always |
 | `CRAFTING` | `CraftingReader` | always |
 | `PERFORMANCE` | `PerformanceReader` | always |
+| `WAYSTONES` | `WaystoneReader` | `waystones` loaded |
 
 Ports take and return plain records defined in `core` (positions, item stacks as registry id +
 count + optional component summary, pages with `total`, `offset`, `has_more`, `truncated`).
