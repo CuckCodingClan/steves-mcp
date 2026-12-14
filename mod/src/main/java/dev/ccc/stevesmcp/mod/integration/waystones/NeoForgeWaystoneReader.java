@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
-import net.blay09.mods.waystones.api.Waystone;
 import net.blay09.mods.waystones.api.WaystoneVisibility;
 import net.blay09.mods.waystones.core.WaystoneManagerImpl;
 import net.minecraft.server.MinecraftServer;
@@ -47,10 +46,10 @@ final class NeoForgeWaystoneReader implements WaystoneReader {
         WaystoneManagerImpl manager = server.overworld().getDataStorage().get(LOAD_ONLY, DATA_NAME);
         if (manager == null) return new Snapshot(List.of(), false);
         List<WaystoneReader.Waystone> out = new ArrayList<>();
-        Iterator<Waystone> it = manager.getWaystones().iterator();
+        Iterator<net.blay09.mods.waystones.api.Waystone> it = manager.getWaystones().iterator();
         while (it.hasNext()) {
             if (out.size() >= MAX_WAYSTONES) return new Snapshot(out, true);
-            Waystone w = it.next();
+            net.blay09.mods.waystones.api.Waystone w = it.next();
             try {
                 WaystoneReader.Waystone row = map(w);
                 if (row != null) out.add(row);
@@ -62,7 +61,7 @@ final class NeoForgeWaystoneReader implements WaystoneReader {
     }
 
     /** Null for waystones that are not standing anywhere right now (transient, e.g. picked up). */
-    private WaystoneReader.Waystone map(Waystone w) {
+    private WaystoneReader.Waystone map(net.blay09.mods.waystones.api.Waystone w) {
         if (!w.isValid() || w.isTransient()) return null;
         boolean global = w.getVisibility() == WaystoneVisibility.GLOBAL;
         var pos = w.getPos();
@@ -72,7 +71,7 @@ final class NeoForgeWaystoneReader implements WaystoneReader {
     }
 
     /** The stored owner name, else the name of the owner if online; never the profile cache (it records access). */
-    private String ownerName(Waystone w) {
+    private String ownerName(net.blay09.mods.waystones.api.Waystone w) {
         String stored = w.getOwnerUsername();
         if (stored != null && !stored.isBlank()) return stored;
         UUID uid = w.getOwnerUid();
