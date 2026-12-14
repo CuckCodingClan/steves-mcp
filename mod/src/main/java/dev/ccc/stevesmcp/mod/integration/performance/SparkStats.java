@@ -35,7 +35,7 @@ final class SparkStats {
                 mspt.add(window("5m", m.poll(StatisticWindow.MillisPerTick.MINUTES_5)));
             }
             return new TickReport.Spark(tps, mspt, cpu(spark.cpuProcess()), cpu(spark.cpuSystem()));
-        } catch (IllegalStateException | LinkageError | RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             return null;
         }
     }
