@@ -1,0 +1,64 @@
+# world-build3: fills the M9 test area (x=1000..1022, y=100, z=998..1012, force-loaded) with real content.
+# RCON-ready: one command per line, no leading slash. See NOTES.md for what each scene is and how it was verified.
+# Blocks that already exist are first set to air, because vanilla setblock fails ("Could not set the block") when the
+# block state does not change, so NBT would not be applied. New scene blocks are placed WITHOUT air first, so a
+# second run fails harmlessly on them and does not refill the source chests (no doubled RS/QIO counts).
+#
+# ---------------------------------------------------------------------------------------------------------------
+# 1) AE2 drive (ae2:drive, next to the creative energy cell at 1000 100 1005) with three pre-filled cells.
+#    Drive inventory = block entity key "inv" with "item0".."item9" (AEBaseInvBlockEntity).
+#    Cell contents = data component "ae2:storage_cell_inv", a list of GenericStack {"#t":keytype, id, "#":amount}.
+#    slot 0: 4k item cell  -> 1000 cobblestone + 64 diamond
+#    slot 1: 1k fluid cell -> 16000 mB water (16 buckets)
+#    slot 2: 1k item cell  -> 36 diamond (so diamonds are spread over two cells: total 100)
+setblock 1001 100 1005 minecraft:air
+setblock 1001 100 1005 ae2:drive{inv:{item0:{id:"ae2:item_storage_cell_4k",count:1,components:{"ae2:storage_cell_inv":[{"#t":"ae2:i",id:"minecraft:cobblestone","#":1000L},{"#t":"ae2:i",id:"minecraft:diamond","#":64L}]}},item1:{id:"ae2:fluid_storage_cell_1k",count:1,components:{"ae2:storage_cell_inv":[{"#t":"ae2:f",id:"minecraft:water","#":16000L}]}},item2:{id:"ae2:item_storage_cell_1k",count:1,components:{"ae2:storage_cell_inv":[{"#t":"ae2:i",id:"minecraft:diamond","#":36L}]}}}}
+#
+# ---------------------------------------------------------------------------------------------------------------
+# 2) Refined Storage 2: a disk cannot be pre-filled by command (contents live in saved data "refinedstorage_storages",
+#    the disk only carries a UUID in component refinedstorage:storage_reference, and the UUID is only created when the
+#    disk ticks in a PLAYER's inventory). Instead: a 1k storage block (creates its own storage on placement, no player
+#    needed) plus an importer that pulls a filled chest into the network. Upgrades: i0 stack upgrade (64 per op),
+#    i1..i3 speed upgrades (work every 3 ticks). Importer "direction" = the side it pulls from (west = the chest).
+setblock 1006 100 1006 refinedstorage:1k_storage_block
+setblock 1004 100 1005 minecraft:chest[facing=north]{Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:gold_ingot",count:32}]}
+setblock 1005 100 1005 refinedstorage:importer[direction=west]{upgr:{i0:{id:"refinedstorage:stack_upgrade",count:1},i1:{id:"refinedstorage:speed_upgrade",count:1},i2:{id:"refinedstorage:speed_upgrade",count:1},i3:{id:"refinedstorage:speed_upgrade",count:1}}}
+#
+# ---------------------------------------------------------------------------------------------------------------
+# 3) Mekanism (10.7.19.85). Tile NBT: "items" list of {slot:<byte>, item:<oversized stack>},
+#    "energy_containers" list of {container:<byte>, stored:<long joules>}.
+#    Basic bin: 3000 cobblestone (capacity 4096).
+setblock 1008 100 1000 minecraft:air
+setblock 1008 100 1000 mekanism:basic_bin{items:[{slot:0b,item:{id:"minecraft:cobblestone",count:3000}}]}
+#    Basic energy cube: 2,000,000 J of 4,000,000 J.
+setblock 1010 100 1000 minecraft:air
+setblock 1010 100 1000 mekanism:basic_energy_cube{energy_containers:[{container:0b,stored:2000000L}]}
+#    QIO: drive contents cannot be written directly (component mekanism:drive_contents stores per-world item UUIDs from
+#    saved data "qio_type_cache"). So: drive array with an empty base drive on PUBLIC frequency "steve_qio" (set via
+#    tile key component_frequency.QIO) + a QIO importer on the same frequency that pulls a filled chest behind it.
+#    Importer facing=east -> it pulls from its back side (west) = the chest at 1016. 64 items / 10 ticks.
+setblock 1014 100 1005 mekanism:qio_drive_array[facing=north]{component_frequency:{QIO:{name:"steve_qio",security_mode:"public"}},items:[{slot:0b,item:{id:"mekanism:qio_drive_base",count:1}}]}
+setblock 1016 100 1005 minecraft:chest[facing=north]{Items:[{Slot:0b,id:"minecraft:redstone",count:64},{Slot:1b,id:"minecraft:redstone",count:64},{Slot:2b,id:"minecraft:redstone",count:64},{Slot:3b,id:"minecraft:redstone",count:8},{Slot:4b,id:"minecraft:lapis_lazuli",count:50}]}
+setblock 1017 100 1005 mekanism:qio_importer[facing=east]{component_frequency:{QIO:{name:"steve_qio",security_mode:"public"}}}
+#
+# ---------------------------------------------------------------------------------------------------------------
+# 4) Sophisticated Storage chest (1.5.91 / core 1.4.90): storageWrapper.contents.inventory.Items[{Slot,id,count}].
+setblock 1006 100 1000 minecraft:air
+setblock 1006 100 1000 sophisticatedstorage:chest{storageWrapper:{contents:{inventory:{Items:[{Slot:0,id:"minecraft:emerald",count:40},{Slot:1,id:"minecraft:gold_ingot",count:20}]}}}}
+#    Functional Storage oak_1 drawer (1.5.8, Titanium @Save field "handler"): handler.BigItems."0".{Stack,Amount}.
+setblock 1012 100 1000 minecraft:air
+setblock 1012 100 1000 functionalstorage:oak_1{handler:{BigItems:{"0":{Stack:{id:"minecraft:stone",count:64},Amount:500}}}}
+#
+# ---------------------------------------------------------------------------------------------------------------
+# 5) FTB: server team + claim of chunk 62,62 (blocks 992..1007 / 992..1007, contains 1000 100 1000).
+#    PHASE 1 (run once! a second run creates a second team with the same display name):
+ftbteams server create SteveTest
+#    PHASE 2 needs the team's short name "SteveTest#xxxxxxxx" (random 8 hex chars, no command can fix the id).
+#    Read it with the MCP tool: ftb_list_teams {"search":"SteveTest"} -> short_name. Then send (replace the X's):
+#PHASE2 ftbchunks admin claim_as SteveTest#XXXXXXXX 0 1000 1000 minecraft:overworld
+#
+# ---------------------------------------------------------------------------------------------------------------
+# 6) MineColonies: no command creates a colony without a player (see NOTES.md). Nothing to run.
+#
+# Clean up item entities dropped by replaced blocks (only matters on a re-run).
+kill @e[type=minecraft:item,x=990,y=90,z=990,dx=40,dy=30,dz=30]

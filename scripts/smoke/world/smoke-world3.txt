@@ -1,0 +1,71 @@
+# Round-3 world checks for world-build3.txt, with expected values. Run after the build, phase 2 (FTB claim) and
+# ~10 s for the RS and QIO importers. Format (scripts/smoke/README.md):
+#   tool <name> <json-args> expect-ok|expect-error|expect-any [retry:N] [warmup] [path op value ...]
+# Values marked (live) were seen on the ATM10 server; (notes) are source calculations from NOTES.md.
+# Lines starting with "#R3 " are checks for tools that are still being written; they are skipped and counted.
+#
+# --- AE2 (drive 1001 100 1005: 4k item cell, 1k fluid cell, 1k item cell)
+tool ae2_network_info {"x":1001,"y":100,"z":1005} expect-ok online=true powered=true drives=1 cells=3
+tool ae2_list_items {"x":1001,"y":100,"z":1005} expect-ok total=3 items[item=minecraft:diamond].count=100 items[item=minecraft:cobblestone].count=1000 items[item=minecraft:water].unit=mB
+tool ae2_list_items {"x":1001,"y":100,"z":1005,"kind":"fluid"} expect-ok total=1 items[0].item=minecraft:water items[0].count=16000 items[0].kind=fluid
+tool ae2_get_item {"x":1001,"y":100,"z":1005,"item":"minecraft:diamond"} expect-ok count=100 kind=item
+tool ae2_get_item {"x":1001,"y":100,"z":1005,"item":"minecraft:cobblestone"} expect-ok count=1000 kind=item
+tool ae2_get_item {"x":1001,"y":100,"z":1005,"item":"minecraft:water","kind":"fluid"} expect-ok count=16000 unit=mB kind=fluid
+tool ae2_network_info {"x":1003,"y":100,"z":1005} expect-error $text~"no AE2 network"
+# --- Refined Storage 2 (controller 1006 100 1005, storage block 1006 100 1006, importer 1005 100 1005)
+tool rs_network_info {"x":1006,"y":100,"z":1005} expect-ok online=true storage_nodes=2 resource_types_stored=2 item_storage.used=224 item_storage.total=1024
+tool rs_list_items {"x":1006,"y":100,"z":1005} expect-ok total=2 items[0].item=minecraft:iron_ingot items[0].count=192 items[item=minecraft:gold_ingot].count=32
+tool rs_get_item {"x":1006,"y":100,"z":1006,"item":"minecraft:iron_ingot"} expect-ok item=minecraft:iron_ingot count=192
+tool rs_get_item {"x":1005,"y":100,"z":1005,"item":"minecraft:gold_ingot"} expect-ok item=minecraft:gold_ingot count=32
+# The importer's source chest is empty after the import.
+tool read_container {"x":1004,"y":100,"z":1005} expect-ok block=minecraft:chest total=0 stacks.length=0
+tool rs_network_info {"x":1004,"y":100,"z":1005} expect-error $text~"No Refined Storage network"
+# --- Mekanism: bin 1008 100 1000, energy cube 1010 100 1000, QIO drive array 1014 / importer 1017 (z 1005)
+tool mek_read_block {"x":1008,"y":100,"z":1000} expect-ok block=mekanism:basic_bin items[0].item=minecraft:cobblestone items[0].count=3000 bin.capacity=4096 bin.locked=false
+tool mek_read_block {"x":1010,"y":100,"z":1000} expect-ok block=mekanism:basic_energy_cube energy[0].stored_joules=2000000 energy[0].capacity_joules=4000000 energy[0].stored_fe=800000
+tool read_container {"x":1008,"y":100,"z":1000} expect-ok block=mekanism:basic_bin stacks[0].item=minecraft:cobblestone stacks[0].count=3000
+tool mek_qio_info {"x":1014,"y":100,"z":1005} expect-ok frequency=steve_qio items_used=250 types_used=2 drive_count=1 drives[0].drive=mekanism:qio_drive_base
+tool mek_qio_info {"x":1017,"y":100,"z":1005} expect-ok frequency=steve_qio items_used=250 types_used=2
+tool mek_qio_items {"x":1014,"y":100,"z":1005} expect-ok total=2 items[0].item=minecraft:redstone items[0].count=200 items[1].item=minecraft:lapis_lazuli items[1].count=50 untrusted=true
+tool mek_qio_items {"x":1014,"y":100,"z":1005,"search":"lapis"} expect-ok total=1 items[0].item=minecraft:lapis_lazuli items[0].count=50
+tool read_container {"x":1016,"y":100,"z":1005} expect-ok block=minecraft:chest total=0
+tool mek_qio_info {"x":1000,"y":100,"z":1000} expect-error $text~"not a QIO block"
+# --- Sophisticated Storage chest 1006 100 1000, Functional Storage drawer 1012 100 1000
+tool read_container {"x":1006,"y":100,"z":1000} expect-ok block=sophisticatedstorage:chest stacks[item=minecraft:emerald].count=40 stacks[item=minecraft:gold_ingot].count=20
+tool read_container {"x":1012,"y":100,"z":1000} expect-ok block=functionalstorage:oak_1 stacks[0].item=minecraft:stone stacks[0].count=500
+tool find_item {"item":"minecraft:stone","x":1004,"y":100,"z":1002,"radius":16} expect-ok total_count=500 items[0].block=functionalstorage:oak_1
+tool find_item {"item":"minecraft:cobblestone","x":1004,"y":100,"z":1002,"radius":16} expect-ok total_count=3064 total=2
+tool find_item {"item":"minecraft:emerald","x":1004,"y":100,"z":1002,"radius":16} expect-ok total_count=40
+tool find_item {"item":"minecraft:gold_ingot","x":1004,"y":100,"z":1002,"radius":16} expect-ok total_count=20
+# --- FTB Teams / Chunks (after phase 2): team SteveTest claims chunk 62,62; chunk 63,62 is free
+tool ftb_list_teams {"search":"SteveTest"} expect-ok total=1 items[0].name=SteveTest items[0].type=server items[0].owner=null untrusted=true
+tool ftb_team {"team":"SteveTest"} expect-ok name=SteveTest type=server member_count=0 members.length=0
+tool ftb_team_claims {"team":"SteveTest"} expect-ok claimed_total=1 force_loaded_total=0 dimensions[0].dimension=minecraft:overworld dimensions[0].bounds.min_chunk_x=62 dimensions[0].bounds.min_chunk_z=62
+tool ftb_claim_at {"x":1000,"y":100,"z":1000} expect-ok chunk_x=62 chunk_z=62 claimed=true team.name=SteveTest force_loaded=false
+tool ftb_claim_at {"x":1020,"y":100,"z":1000} expect-ok chunk_x=63 chunk_z=62 claimed=false
+tool ftb_team {"team":"NoSuchTeam_m9"} expect-error $text~ftb_list_teams
+#
+# --- Round 3: storage search over the whole area (AE2 + RS + QIO + chests), centre 1008 100 1003, radius 24
+tool find_item_everywhere {"item":"minecraft:cobblestone","x":1008,"y":100,"z":1003,"radius":24} expect-ok total=4064 sources[source=containers].count=3064 sources[source=ae2].count=1000
+tool find_item_everywhere {"item":"minecraft:gold_ingot","x":1008,"y":100,"z":1003,"radius":24} expect-ok total=52 sources[source=rs].count=32 sources[source=containers].count=20
+tool list_networks {"x":1008,"y":100,"z":1003,"radius":24} expect-ok total=3 networks[kind=ae2].kind=ae2 networks[kind=rs].kind=rs networks[kind=qio].kind=qio
+tool list_networks {"x":1008,"y":100,"z":1003,"radius":24,"kind":"ae2"} expect-ok total=1
+tool list_networks {"x":1008,"y":100,"z":1003,"radius":24,"kind":"rs"} expect-ok total=1
+tool list_networks {"x":1008,"y":100,"z":1003,"radius":24,"kind":"qio"} expect-ok total=1
+# --- Round 3: names, ownership, energy, performance
+tool resolve_item {"text":"Diamond"} expect-ok matches[0].id=minecraft:diamond
+tool resolve_item {"text":"ae2 controller"} expect-ok matches[0].id=ae2:controller
+tool who_owns_here {"x":1000,"y":100,"z":1000} expect-ok claim.team=SteveTest untrusted=true
+tool who_owns_here {"x":1020,"y":100,"z":1000} expect-ok claim=null colony=null
+tool energy_overview {"x":1008,"y":100,"z":1003,"radius":24} expect-ok totals.entries=2
+tool tick_report {} expect-ok dimensions[0].dimension=minecraft:overworld
+# --- Round 3: check_craft. The first call after a server start builds the recipe index and can pass the 10 s
+# limit, so a warm-up call goes first (its failure is reported, not counted) and the real checks may retry.
+tool check_craft {"item":"minecraft:iron_block","x":1006,"y":100,"z":1005} expect-any warmup retry:3
+tool check_craft {"item":"minecraft:iron_block","x":1006,"y":100,"z":1005} expect-ok retry:2 can_craft=true max_crafts=21 recipe.id=minecraft:iron_block
+tool check_craft {"item":"minecraft:chest","count":2,"x":1001,"y":100,"z":1005} expect-ok retry:2 can_craft=false recipe.id=minecraft:chest
+#
+# --- Waystones, Flux Networks, MineColonies: the test world has none, so only "answers" or "fails cleanly"
+tool list_waystones {} expect-ok
+tool flux_list_networks {} expect-ok
+tool colony_needs {"colony":1} expect-error

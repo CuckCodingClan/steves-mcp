@@ -1,0 +1,48 @@
+# MineColonies checks for a test world where a human has founded ONE colony with its town hall near x=1000 z=1030
+# (overworld). No command can create a colony (world/NOTES.md section 6), so run these only after that.
+# Format: tool <name> <json-args> expect-ok|expect-error   (Smoke.java --world-setup)
+# Before running: replace OWNER with the founding player's name (sed -i 's/OWNER/TheirName/' colony-checks.txt).
+# Colony ids start at 1 per dimension, so the first overworld colony is id 1.
+#
+# --- find the colony
+tool colony_list {} expect-ok
+tool colony_list {"owner":"OWNER"} expect-ok
+tool who_owns_here {"x":1000,"y":100,"z":1030} expect-ok
+tool colony_info {"colony":1} expect-ok
+tool colony_info {"colony":1,"dimension":"minecraft:overworld"} expect-ok
+tool colony_info {"colony":1,"dimension":"minecraft:the_nether"} expect-error
+tool colony_info {"colony":999} expect-error
+#
+# --- what the colony needs (G5)
+tool colony_needs {"owner":"OWNER"} expect-ok
+tool colony_needs {"colony":1} expect-ok
+tool colony_needs {"colony":1,"dimension":"minecraft:overworld"} expect-ok
+tool colony_needs {"owner":"SmokeNoSuchOwner"} expect-error
+tool colony_needs {"player":"SmokeNoSuchPlayer"} expect-error
+tool colony_needs {"colony":1,"owner":"OWNER"} expect-error
+tool colony_needs {} expect-error
+#
+# --- citizens, all filters
+tool colony_citizens {"colony":1} expect-ok
+tool colony_citizens {"colony":1,"detail":true,"limit":5} expect-ok
+tool colony_citizens {"colony":1,"job":"builder"} expect-ok
+tool colony_citizens {"colony":1,"status_filter":"idle"} expect-ok
+tool colony_citizens {"colony":1,"status_filter":"sick"} expect-ok
+tool colony_citizens {"colony":1,"status_filter":"hungry"} expect-ok
+tool colony_citizens {"colony":1,"status_filter":"homeless"} expect-ok
+tool colony_citizens {"colony":1,"status_filter":"unemployed"} expect-ok
+tool colony_citizens {"colony":1,"status_filter":"grumpy"} expect-error
+#
+# --- buildings (colony_building needs a hut position from colony_buildings; 0 -64 0 is never a hut)
+tool colony_buildings {"colony":1} expect-ok
+tool colony_buildings {"colony":1,"type":"townhall"} expect-ok
+tool colony_building {"colony":1,"x":0,"y":-64,"z":0} expect-error
+#
+# --- requests, work orders, research
+tool colony_requests {"colony":1} expect-ok
+tool colony_requests {"colony":1,"state":"all","limit":5} expect-ok
+tool colony_requests {"colony":1,"group_by":"item"} expect-ok
+tool colony_requests {"colony":1,"state":"bogus"} expect-error
+tool colony_work_orders {"colony":1} expect-ok
+tool colony_work_orders {"colony":1,"all_items":true} expect-ok
+tool colony_research {"colony":1} expect-ok

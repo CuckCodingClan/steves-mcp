@@ -55,11 +55,12 @@ at height 100. It holds one example of everything the tools read, filled with kn
 - a server team "SteveTest" that claims one chunk, with the chunk next to it left unclaimed.
 
 The area is built with console commands, so it can be rebuilt on a fresh world. The command list and the
-checks are kept with the test server, outside this repository:
+checks are in `scripts/smoke/world/`:
 
 - `world-build3.txt`: the commands. Most run in one go; the chunk claim needs the team's short name, which
   is only known after the team exists, so it is a second step.
 - `smoke-world3.txt`: the checks, one per line, each with the values the answer must contain.
+- `colony-checks.txt`: extra checks for MineColonies, for when a player has founded a colony in the test area.
 - `NOTES.md`: why each block is filled the way it is and where every expected number comes from.
 
 ### What a check looks like
@@ -76,16 +77,17 @@ a value is wrong, the report shows the value the server gave. The format is expl
 
 ### Running it
 
-1. Copy the jar into the server's `mods` folder and start the server.
+1. Set up a test server once with `scripts\smoke\atm-setup.ps1` (unpacks the ATM10 server pack, installs
+   NeoForge), then start it with `scripts\smoke\atm-start.ps1 -Jar <steves-mcp jar>` (stops a running one first,
+   copies the jar into `mods`).
 2. On a fresh world, send the commands from `world-build3.txt` (RCON or the server console), read the team's
    short name with `ftb_list_teams`, send the claim command, and wait about ten seconds so the importers can
    move the items. An existing test world needs nothing.
-3. Run `scripts\smoke\run-full.ps1 -TokenFile <server>\config\stevesmcp\token -Setup smoke-world3.txt`. It
+3. Run `scripts\smoke\run-full.ps1 -TokenFile <server>\config\stevesmcp\token -Setup scripts\smoke\world\smoke-world3.txt`. It
    finds Java 21 by itself, waits for the server if it is still starting, and writes the report next to the
    checks file.
 
 The run passes (exit code 0) when every tool registered, every fixed call works on the world, and every check
 in the file holds. Anything else is listed in the report with the reason. Two things are normal and do not
 fail the run: the first `check_craft` after a start may be slow while the recipe index is built (it is marked
-as a warm-up and later checks retry), and lines starting with `#R3 ` are checks for tools that are not finished
-yet, which are skipped and counted.
+as a warm-up and later checks retry), and lines starting with `#R3 ` are skipped and counted.
