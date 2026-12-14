@@ -47,6 +47,7 @@ created, in registration order, minus `disabledTools`.
 | `CRAFTING` | `CraftingReader` | always |
 | `PERFORMANCE` | `PerformanceReader` | always |
 | `FLUX` | `FluxReader` | `fluxnetworks` loaded |
+| `WAYSTONES` | `WaystoneReader` | `waystones` loaded |
 
 Ports take and return plain records defined in `core` (positions, item stacks as registry id +
 count + optional component summary, pages with `total`, `offset`, `has_more`, `truncated`).

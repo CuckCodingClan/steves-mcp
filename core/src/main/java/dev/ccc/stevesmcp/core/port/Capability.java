@@ -12,5 +12,6 @@ public enum Capability {
     FTB_CHUNKS,
     FTB_QUESTS,
     MEKANISM, STORAGE, ENERGY, CRAFTING, PERFORMANCE,
-    FLUX
+    FLUX,
+    WAYSTONES
 }

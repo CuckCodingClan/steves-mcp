@@ -267,3 +267,16 @@ Counts cover loaded chunks only (block entities: chunks that have a ticking chun
 scan has a 40 ms total time budget and a 300000-item cap on the server thread. Per-block-entity tick times are not
 available without instrumentation (no mixins here); use a spark profiler run to find the costly block. The spark
 section uses only spark's public API (`me.lucko.spark.api`) and is left out when spark is absent or not ready.
+
+## Waystones (`waystones`, 21.1.41)
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `list_waystones` | optional `search` (text in the name, case-insensitive), `player` (online) or `x`/`y`/`z` + `dimension`, `radius` (needs a centre), `dimension` (filter when no centre), `offset`, `limit` | page of waystones: `name` (player-written, cleaned), `type` (`waystone`, `sharestone`, `warp_plate`, `warp_portal`, `fleeting_memorial`, ...), `type_id`, `dimension`, `x`/`y`/`z`, `global`, `owner` (global waystones only, when known), `id`; with a centre only that dimension, nearest first, plus `distance` (blocks) and `center`; otherwise sorted by dimension, then name, then id. `untrusted: true` when any name or owner appears; `truncated`/`truncated_reason: "cap"` past 10000 waystones |
+| `nearest_waystone` | `player` (online) or `x`/`y`/`z` + `dimension`, optional `count` (1-10, default 3) | `center`, `waystones` (rows as above with `distance`, nearest first, same dimension only), `in_dimension` (waystones in that dimension), `note` when there is none, `untrusted` |
+
+Read from the Waystones saved data on the server (`WaystoneManagerImpl`) with a load-only lookup: a world without
+waystone data answers an empty list and no data file is created. Waystones that are picked up (transient) are left
+out. Which player activated which waystone is never read or shown. Owners are shown for global waystones only:
+the stored owner name, else the name of the owner if online; the profile cache is not consulted.
+
