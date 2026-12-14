@@ -116,4 +116,14 @@ class PerformanceToolsTest {
         assertEquals("a", best.get(1).dimension());
         assertNull(new TickReport(List.of(), List.of(), null, null).spark());
     }
+
+    @Test
+    void emptyDimensionsAreListedByIdOnly() {
+        TickReport.Dimension empty = new TickReport.Dimension("ad_astra:mars", 20.0, 0.02, 0, 0, 0, List.of(), 0,
+                List.of(), true);
+        Map<String, Object> out = call(new TickReport(List.of(dim("minecraft:overworld", true), empty), List.of(),
+                null, null));
+        assertEquals(1, list(out.get("dimensions")).size());
+        assertEquals(List.of("ad_astra:mars"), out.get("idle_dimensions"));
+    }
 }

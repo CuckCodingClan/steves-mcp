@@ -179,4 +179,18 @@ class CraftingToolsTest {
         assertEquals(16, fake.seen.radius());
         assertEquals(4L, out.get("max_crafts"));
     }
+
+    @Test
+    void defaultRecipePrefersTheItemsOwnRecipeOverModVariantsAndDecompress() {
+        // As found in ATM10: Aether's skyroot chest comes before minecraft:chest, AllTheCompressed's decompress before
+        // minecraft:iron_block.
+        RecipeInfo skyroot = new RecipeInfo("aether:skyroot_chest", "minecraft:crafting_shaped", List.of(), "minecraft:chest", 1L, false, false);
+        RecipeInfo chest = new RecipeInfo("minecraft:chest", "minecraft:crafting_shaped", List.of(), "minecraft:chest", 1L, false, false);
+        RecipeInfo decompress = new RecipeInfo("allthecompressed:decompress/iron_block_1x", "minecraft:crafting_shapeless", List.of(), "minecraft:iron_block", 9L, false, false);
+        RecipeInfo ingots = new RecipeInfo("minecraft:iron_block", "minecraft:crafting_shaped", List.of(), "minecraft:iron_block", 1L, false, false);
+        RecipeInfo smelt = new RecipeInfo("enderio:smelting/iron_block", "minecraft:smelting", List.of(), "minecraft:iron_block", 1L, false, false);
+        assertTrue(CraftingTools.rank(chest, "minecraft:chest") < CraftingTools.rank(skyroot, "minecraft:chest"));
+        assertTrue(CraftingTools.rank(ingots, "minecraft:iron_block") < CraftingTools.rank(decompress, "minecraft:iron_block"));
+        assertTrue(CraftingTools.rank(decompress, "minecraft:iron_block") < CraftingTools.rank(smelt, "minecraft:iron_block"));
+    }
 }

@@ -51,7 +51,13 @@ public final class PerformanceTools implements ToolGroup {
         TickReport r = reader.tickReport();
         Map<String, Object> out = new LinkedHashMap<>();
         List<Map<String, Object>> dims = new ArrayList<>();
+        List<String> idle = new ArrayList<>();
         for (TickReport.Dimension d : r.dimensions()) {
+            // ATM10 has ~40 dimensions, most of them empty: list those by id only to keep the answer short.
+            if (d.loadedChunks() == 0 && d.players() == 0 && d.entityTotal() == 0 && d.blockEntityTotal() == 0) {
+                idle.add(d.dimension());
+                continue;
+            }
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("dimension", d.dimension());
             m.put("tps", round(d.tps()));
@@ -68,6 +74,7 @@ public final class PerformanceTools implements ToolGroup {
             dims.add(m);
         }
         out.put("dimensions", dims);
+        out.put("idle_dimensions", idle);
         List<Map<String, Object>> chunks = new ArrayList<>();
         for (TickReport.ChunkLoad c : r.topChunks()) {
             Map<String, Object> m = new LinkedHashMap<>();
