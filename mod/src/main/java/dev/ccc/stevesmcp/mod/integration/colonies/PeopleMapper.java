@@ -5,10 +5,13 @@ import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.workorders.IServerWorkOrder;
 import com.minecolonies.api.colony.workorders.WorkOrderType;
+import com.minecolonies.api.entity.ai.JobStatus;
 import com.minecolonies.api.entity.citizen.Skill;
 import com.minecolonies.api.entity.citizen.VisibleCitizenStatus;
+import com.minecolonies.api.util.constant.CitizenConstants;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.BuildingInfo;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.CitizenInfo;
+import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.CitizenStatus;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.Worker;
 import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
@@ -29,6 +32,20 @@ final class PeopleMapper {
         }
         var entry = c.getJob().getJobRegistryEntry();
         return entry == null ? Ids.UNREGISTERED + c.getJob().getClass().getName() : Ids.text(entry.getKey());
+    }
+
+    /**
+     * Public API reads only ({@code ICitizenData} getters, {@code JobStatus}, {@code CitizenConstants}); see
+     * {@link CitizenStatus} for the meaning of each filter.
+     */
+    static boolean has(ICitizenData c, CitizenStatus status) {
+        return switch (status) {
+            case IDLE -> c.getJob() != null && c.getJobStatus() != JobStatus.WORKING;
+            case SICK -> c.getCitizenDiseaseHandler().isSick();
+            case HUNGRY -> c.getSaturation() < CitizenConstants.LOW_SATURATION;
+            case HOMELESS -> c.getHomeBuilding() == null;
+            case UNEMPLOYED -> !c.isChild() && c.getJob() == null;
+        };
     }
 
     static CitizenInfo citizen(IColony colony, ICitizenData c, boolean detail) {

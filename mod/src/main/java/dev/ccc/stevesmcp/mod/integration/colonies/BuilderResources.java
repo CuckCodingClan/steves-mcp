@@ -11,22 +11,24 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 
 /**
- * The one place that uses MineColonies <em>core</em> classes (not the API) for the builder's resources. If a
- * MineColonies update changes them, {@link #missing} returns a result with {@code missing == null} and a note, and
- * the work order tool still answers.
+ * The one place that uses MineColonies <em>core</em> classes (not the API) for the builder's resources: internal
+ * class {@code AbstractBuildingStructureBuilder.getNeededResources()} (public method, read-only unmodifiable view of
+ * the resources module) and {@code BuildingBuilderResource} getters. If a MineColonies update changes them,
+ * {@link #resources} returns a result with {@code resources == null} and a note, and the work order tool still
+ * answers. Every entry is returned; the tools decide what counts as short.
  *
  * <p>Read-only: it reads the builder's cached resource list. MineColonies refreshes the "available" figures
  * only when a player opens the builder's window, so they can be a little old; "needed" is exact.
  */
 final class BuilderResources {
 
-    record Result(List<ResourceNeed> missing, String note) {
+    record Result(List<ResourceNeed> resources, String note) {
     }
 
     private BuilderResources() {
     }
 
-    static Result missing(IColony colony, IServerWorkOrder order) {
+    static Result resources(IColony colony, IServerWorkOrder order) {
         if (!order.isClaimed()) {
             return new Result(null, "not claimed by a builder");
         }
@@ -38,12 +40,8 @@ final class BuilderResources {
             }
             List<ResourceNeed> out = new ArrayList<>();
             for (BuildingBuilderResource r : structure.getNeededResources().values()) {
-                int needed = r.getAmount();
-                int available = r.getAvailable();
-                if (needed > available) {
-                    out.add(new ResourceNeed(Mc.itemId(r.getItemStack()), needed, available,
-                            r.getAmountInDelivery(), r.getAvailabilityStatus().name()));
-                }
+                out.add(new ResourceNeed(Mc.itemId(r.getItemStack()), r.getAmount(), r.getAvailable(),
+                        r.getAmountInDelivery(), r.getAvailabilityStatus().name()));
             }
             return new Result(out, null);
         } catch (Exception | LinkageError e) {

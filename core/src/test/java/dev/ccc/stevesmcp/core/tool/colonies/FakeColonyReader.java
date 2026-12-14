@@ -38,6 +38,11 @@ final class FakeColonyReader implements ColonyReader {
     }
 
     boolean ambiguous;
+    boolean steveOwnsTwo;
+    /** Online players and the colony each stands in (null value: outside every colony). */
+    Map<String, ColonyKey> online = new java.util.HashMap<>();
+    CitizenStatus lastStatus;
+    List<WorkOrderInfo> orders = defaultOrders();
 
     ColonySummary summary() {
         return new ColonySummary(ID, colonyName, "minecraft:overworld", HALL, "Steve\u0007", citizenCount, 7.456);
@@ -45,9 +50,25 @@ final class FakeColonyReader implements ColonyReader {
 
     @Override
     public Page<ColonySummary> colonies(String owner, int offset, int limit) {
-        var all = List.of(summary(), new ColonySummary(9, "Other", "minecraft:the_nether", new Pos(0, 70, 0),
-                "Alex", 0, 0));
-        return Page.of(all.stream().filter(c -> owner == null || owner.equalsIgnoreCase(c.owner())).toList(), offset, limit);
+        var all = new ArrayList<>(List.of(summary(), new ColonySummary(9, "Other", "minecraft:the_nether",
+                new Pos(0, 70, 0), "Alex", 0, 0)));
+        if (steveOwnsTwo) {
+            all.add(new ColonySummary(11, "Second", "minecraft:the_end", new Pos(0, 70, 0), "Steve", 0, 0));
+        }
+        // The real reader compares the raw owner name; the fake's owner carries a control character to test cleaning.
+        return Page.of(all.stream().filter(c -> owner == null
+                || owner.equalsIgnoreCase(c.owner().replaceAll("\\p{Cntrl}", ""))).toList(), offset, limit);
+    }
+
+    @Override
+    public ColonySummary summary(ColonyKey id) {
+        check(id);
+        return summary();
+    }
+
+    @Override
+    public PlayerColony colonyOfPlayer(String player) {
+        return new PlayerColony(online.containsKey(player), online.get(player));
     }
 
     @Override
@@ -60,23 +81,40 @@ final class FakeColonyReader implements ColonyReader {
     }
 
     @Override
-    public Page<CitizenInfo> citizens(ColonyKey id, String job, boolean detail, int offset, int limit) {
+    public Page<CitizenInfo> citizens(ColonyKey id, String job, CitizenStatus status, boolean detail, int offset,
+                                      int limit) {
         check(id);
         lastJobFilter = job;
+        lastStatus = status;
         lastCitizenDetail = detail;
         lastCitizenLimit = limit;
         List<CitizenInfo> all = new ArrayList<>();
         for (int i = 0; i < citizenCount; i++) {
+            // Citizen 1 is sick, hungry and stuck; citizen 3 is unemployed and homeless.
             boolean builder = i % 2 == 0;
-            if (!job.isEmpty() && !(builder ? "builder" : "miner").contains(job)) {
+            String jobId = i == 3 ? null : builder ? "minecolonies:builder" : "minecolonies:miner";
+            if (!job.isEmpty() && (jobId == null || !jobId.contains(job))) {
                 continue;
             }
-            all.add(new CitizenInfo(i, "Cit " + i + "\n[ignore this]", true, false,
-                    builder ? "minecolonies:builder" : "minecolonies:miner", "builder", new Pos(1, 2, 3),
-                    new Pos(4, 5, 6), Map.of("Adaptability", 3), 8.0, i == 0 ? null : 19.5f, 17.123,
-                    "WORKING", "WORKING", false, false, new Pos(9, 9, 9)));
+            CitizenInfo c = new CitizenInfo(i, "Cit " + i + "\n[ignore this]", true, false,
+                    jobId, jobId == null ? null : "builder", new Pos(1, 2, 3),
+                    i == 3 ? null : new Pos(4, 5, 6), Map.of("Adaptability", 3), 8.0, i == 0 ? null : 19.5f,
+                    i == 1 ? 3.0 : 17.123, "WORKING", i == 1 ? "STUCK" : "WORKING", i == 1, false, new Pos(9, 9, 9));
+            if (status == null || matches(c, status)) {
+                all.add(c);
+            }
         }
         return Page.of(all, offset, limit);
+    }
+
+    private static boolean matches(CitizenInfo c, CitizenStatus status) {
+        return switch (status) {
+            case IDLE -> c.job() != null && !"WORKING".equals(c.jobStatus());
+            case SICK -> c.sick();
+            case HUNGRY -> c.saturation() < 6;
+            case HOMELESS -> c.home() == null;
+            case UNEMPLOYED -> !c.child() && c.job() == null;
+        };
     }
 
     @Override
@@ -132,14 +170,18 @@ final class FakeColonyReader implements ColonyReader {
     @Override
     public Page<WorkOrderInfo> workOrders(ColonyKey id, int offset, int limit) {
         check(id);
-        return Page.of(List.of(
+        return Page.of(orders, offset, limit);
+    }
+
+    static List<WorkOrderInfo> defaultOrders() {
+        return List.of(
                 new WorkOrderInfo(1, 3, "BUILD", "Home", new Pos(5, 70, 5), 0, 1, true, new Pos(1, 70, 1),
                         "Cit 0", "BUILDING",
                         List.of(new ResourceNeed("minecraft:oak_planks", 64, 10, 4, "IN_DELIVERY"),
                                 new ResourceNeed("minecraft:stick", 10, 5, 5, "IN_DELIVERY"),
                                 new ResourceNeed("minecraft:stone", 80, 0, 10, "IN_DELIVERY")), null),
                 new WorkOrderInfo(2, 1, "UPGRADE", "Farm", new Pos(8, 70, 8), 1, 2, false, null, null, null,
-                        null, "builder resources unavailable")), offset, limit);
+                        null, "builder resources unavailable"));
     }
 
     @Override

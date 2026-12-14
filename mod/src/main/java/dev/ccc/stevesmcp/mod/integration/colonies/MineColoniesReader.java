@@ -12,6 +12,7 @@ import dev.ccc.stevesmcp.core.port.Page;
 import dev.ccc.stevesmcp.core.port.Skipped;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader;
 import dev.ccc.stevesmcp.core.port.colonies.ColonyReader.*;
+import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import dev.ccc.stevesmcp.mod.Ids;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -23,6 +24,7 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.items.IItemHandler;
 
 /**
@@ -33,9 +35,11 @@ final class MineColoniesReader implements ColonyReader {
 
     private static final int MAX_RACKS = 200;
 
+    private final MinecraftServer server;
     private final ColonyLookup lookup;
 
     MineColoniesReader(MinecraftServer server) {
+        this.server = server;
         this.lookup = new ColonyLookup(server);
     }
 
@@ -73,6 +77,27 @@ final class MineColoniesReader implements ColonyReader {
     }
 
     @Override
+    public ColonySummary summary(ColonyKey key) {
+        IColony c = lookup.find(key);
+        return summary(c, c.getPermissions().getOwnerName());
+    }
+
+    @Override
+    public PlayerColony colonyOfPlayer(String player) {
+        ServerPlayer p = server.getPlayerList().getPlayerByName(player);
+        if (p == null) {
+            return new PlayerColony(false, null);
+        }
+        String dimension = p.level().dimension().location().toString();
+        BlockPos at = p.blockPosition();
+        // The world group's lookup: "get" save data only, and only for the player's (loaded) chunk.
+        Optional<Integer> id = new ColonyOwnership(server)
+                .at(new BlockPosition(dimension, at.getX(), at.getY(), at.getZ()))
+                .map(m -> m.get("colony") instanceof Map<?, ?> colony && colony.get("id") instanceof Integer i ? i : null);
+        return new PlayerColony(true, id.map(i -> new ColonyKey(i, dimension)).orElse(null));
+    }
+
+    @Override
     public ColonyOverview overview(ColonyKey key) {
         IColony c = lookup.find(key);
         Map<String, Integer> factors = new LinkedHashMap<>();
@@ -100,13 +125,15 @@ final class MineColoniesReader implements ColonyReader {
     }
 
     @Override
-    public Page<CitizenInfo> citizens(ColonyKey key, String jobFilter, boolean detail, int offset, int limit) {
+    public Page<CitizenInfo> citizens(ColonyKey key, String jobFilter, CitizenStatus status, boolean detail,
+                                      int offset, int limit) {
         IColony c = lookup.find(key);
         List<ICitizenData> all = new ArrayList<>();
         for (ICitizenData d : c.getCitizenManager().getCitizens()) {
             try {
                 String job = jobFilter.isEmpty() ? null : PeopleMapper.jobId(d);
-                if (jobFilter.isEmpty() || (job != null && job.toLowerCase(Locale.ROOT).contains(jobFilter))) {
+                if ((jobFilter.isEmpty() || (job != null && job.toLowerCase(Locale.ROOT).contains(jobFilter)))
+                        && (status == null || PeopleMapper.has(d, status))) {
                     all.add(d);
                 }
             } catch (RuntimeException | LinkageError e) {
@@ -232,7 +259,7 @@ final class MineColoniesReader implements ColonyReader {
     }
 
     private static WorkOrderInfo workOrder(IColony c, IServerWorkOrder w) {
-        BuilderResources.Result res = BuilderResources.missing(c, w);
+        BuilderResources.Result res = BuilderResources.resources(c, w);
         String builder = null;
         Pos claimedBy = null;
         if (w.isClaimed()) {
@@ -248,7 +275,7 @@ final class MineColoniesReader implements ColonyReader {
         return new WorkOrderInfo(w.getID(), w.getPriority(), w.getWorkOrderType().name(),
                 w.getDisplayName().getString(), Mc.pos(w.getLocation()), w.getCurrentLevel(),
                 w.getTargetLevel(), w.isClaimed(), claimedBy, builder,
-                w.getStage() == null ? null : w.getStage().name(), res.missing(), res.note());
+                w.getStage() == null ? null : w.getStage().name(), res.resources(), res.note());
     }
 
     private ResearchInfo research(ILocalResearch r) {

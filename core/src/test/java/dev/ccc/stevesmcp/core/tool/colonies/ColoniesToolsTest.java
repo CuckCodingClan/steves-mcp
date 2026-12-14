@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.ccc.stevesmcp.core.port.Capability;
+import dev.ccc.stevesmcp.core.port.colonies.ColonyReader;
 import dev.ccc.stevesmcp.core.tool.ToolArgException;
 import dev.ccc.stevesmcp.core.tool.ToolArgs;
 import dev.ccc.stevesmcp.core.tool.ToolDescriptor;
@@ -46,10 +47,10 @@ class ColoniesToolsTest {
     }
 
     @Test
-    void groupDeclaresEightColoniesTools() {
+    void groupDeclaresNineColoniesTools() {
         assertEquals(Capability.COLONIES, tools.capability());
         assertEquals(List.of("colony_list", "colony_info", "colony_citizens", "colony_buildings", "colony_building",
-                "colony_requests", "colony_work_orders", "colony_research"),
+                "colony_requests", "colony_work_orders", "colony_research", "colony_needs"),
                 tools.tools().stream().map(ToolDescriptor::name).toList());
         assertTrue(tools.tools().stream().allMatch(t -> t.capability() == Capability.COLONIES));
     }
@@ -136,6 +137,29 @@ class ColoniesToolsTest {
         assertEquals(2, a.get("total"));
         assertEquals(1, items(a).size());
         assertEquals(true, a.get("has_more"));
+    }
+
+    @Test
+    void citizensStatusFilterSelectsOnlyMatchingCitizens() {
+        reader.citizenCount = 4;
+        Map<String, Object> sick = call(ColoniesTools.COLONY_CITIZENS, "colony", 7, "status_filter", "sick");
+        assertEquals(ColonyReader.CitizenStatus.SICK, reader.lastStatus);
+        assertEquals(1, sick.get("total"));
+        assertEquals(1, items(sick).getFirst().get("id"));
+        assertEquals(1, call(ColoniesTools.COLONY_CITIZENS, "colony", 7, "status_filter", "hungry").get("total"));
+        assertEquals("STUCK", items(call(ColoniesTools.COLONY_CITIZENS, "colony", 7, "status_filter", "idle"))
+                .getFirst().get("job_status"));
+        assertEquals(3, items(call(ColoniesTools.COLONY_CITIZENS, "colony", 7, "status_filter", "homeless"))
+                .getFirst().get("id"));
+        assertEquals(1, call(ColoniesTools.COLONY_CITIZENS, "colony", 7, "status_filter", "unemployed").get("total"));
+        // Combined with the job filter: the stuck citizen is a miner.
+        assertEquals(0, call(ColoniesTools.COLONY_CITIZENS, "colony", 7, "status_filter", "idle", "job", "builder")
+                .get("total"));
+        call(ColoniesTools.COLONY_CITIZENS, "colony", 7);
+        assertNull(reader.lastStatus);
+        assertEquals(4, call(ColoniesTools.COLONY_CITIZENS, "colony", 7).get("total"));
+        assertThrows(ToolArgException.class,
+                () -> call(ColoniesTools.COLONY_CITIZENS, "colony", 7, "status_filter", "grumpy"));
     }
 
     @Test
@@ -254,11 +278,41 @@ class ColoniesToolsTest {
         assertEquals(70L, missing.get(0).get("count"));
         assertEquals("minecraft:oak_planks", missing.get(1).get("item"));
         assertEquals(50L, missing.get(1).get("count"));
+        assertFalse(w1.containsKey("truncated"));
         Map<String, Object> w2 = items(a).get(1);
         assertTrue(w2.containsKey("missing"));
         assertNull(w2.get("missing"));
         assertEquals("builder resources unavailable", w2.get("missing_note"));
         assertNull(w2.get("builder_position"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void workOrdersAllItemsListsCoveredItemsLastWithCountZero() {
+        Map<String, Object> a = call(ColoniesTools.COLONY_WORK_ORDERS, "colony", 7, "all_items", true);
+        List<Map<String, Object>> all = (List<Map<String, Object>>) items(a).get(0).get("missing");
+        assertEquals(List.of("minecraft:stone", "minecraft:oak_planks", "minecraft:stick"),
+                all.stream().map(m -> m.get("item")).toList());
+        assertEquals(0L, all.get(2).get("count"));
+        assertEquals(3, items(a).get(0).get("missing_total"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void workOrdersCapShortItemsAtTwentySortedByShortfall() {
+        List<ColonyReader.ResourceNeed> many = new java.util.ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            many.add(new ColonyReader.ResourceNeed("test:item_" + (char) ('a' + i % 26) + i, 10 + i, 0, 0, "DONT_HAVE"));
+        }
+        reader.orders = List.of(new ColonyReader.WorkOrderInfo(1, 3, "BUILD", "Home", new ColonyReader.Pos(5, 70, 5),
+                0, 1, true, new ColonyReader.Pos(1, 70, 1), "Cit 0", "BUILDING", many, null));
+        Map<String, Object> w = items(call(ColoniesTools.COLONY_WORK_ORDERS, "colony", 7)).getFirst();
+        List<Map<String, Object>> missing = (List<Map<String, Object>>) w.get("missing");
+        assertEquals(20, missing.size());
+        assertEquals(30, w.get("missing_total"));
+        assertEquals(39L, missing.getFirst().get("count"));
+        assertEquals(20L, missing.getLast().get("count"));
+        assertEquals("missing_resource_limit", w.get("truncated_reason"));
     }
 
     @Test

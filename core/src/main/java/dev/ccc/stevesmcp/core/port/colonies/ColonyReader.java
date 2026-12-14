@@ -18,11 +18,29 @@ public interface ColonyReader {
 
     ColonyOverview overview(ColonyKey colony);
 
+    /** The list row of one colony, without the heavier overview reads. */
+    ColonySummary summary(ColonyKey colony);
+
+    /**
+     * The colony whose claimed chunk an online player stands in. {@code online} false when the player is not
+     * online; {@code colony} null when the player stands outside every colony.
+     */
+    PlayerColony colonyOfPlayer(String player);
+
     /**
      * @param jobFilter lower-case text; empty means no filter. A citizen matches when its job id contains the
      *                  text (so {@code builder} and {@code minecolonies:builder} both work).
+     * @param status    only citizens with this status; null means all
      */
-    Page<CitizenInfo> citizens(ColonyKey colony, String jobFilter, boolean detail, int offset, int limit);
+    Page<CitizenInfo> citizens(ColonyKey colony, String jobFilter, CitizenStatus status, boolean detail, int offset,
+                               int limit);
+
+    /**
+     * Citizen filters. IDLE: has a job but its job status is not WORKING (MineColonies IDLE or STUCK). SICK: has a
+     * disease. HUNGRY: saturation below MineColonies' LOW_SATURATION (6). HOMELESS: no home building. UNEMPLOYED:
+     * an adult without a job.
+     */
+    enum CitizenStatus { IDLE, SICK, HUNGRY, HOMELESS, UNEMPLOYED }
 
     /** @param typeFilter lower-case text; empty means no filter. Matches when the building type id contains it. */
     Page<BuildingInfo> buildings(ColonyKey colony, String typeFilter, int offset, int limit);
@@ -45,6 +63,9 @@ public interface ColonyReader {
 
     /** Colony ids are only unique per dimension; {@code dimension} null means any (fails when ambiguous). */
     record ColonyKey(int id, String dimension) {
+    }
+
+    record PlayerColony(boolean online, ColonyKey colony) {
     }
 
     record Pos(int x, int y, int z) {
@@ -117,15 +138,16 @@ public interface ColonyReader {
     }
 
     /**
-     * @param missing     null when it could not be read (see {@code missingNote}) or the order is not claimed
-     * @param missingNote why {@code missing} is null, null otherwise
+     * @param resources   the claiming builder's whole resource list (covered entries too; the tools filter), null
+     *                    when it could not be read (see {@code missingNote}) or the order is not claimed
+     * @param missingNote why {@code resources} is null, null otherwise
      */
     record WorkOrderInfo(int id, int priority, String type, String name, Pos location, int currentLevel,
                          int targetLevel, boolean claimed, Pos claimedBy, String builder, String stage,
-                         List<ResourceNeed> missing, String missingNote) {
+                         List<ResourceNeed> resources, String missingNote) {
     }
 
-    /** One resource a builder still needs. */
+    /** One resource on a builder's list; short by {@code needed - available - inDelivery} when that is above 0. */
     record ResourceNeed(String item, int needed, int available, int inDelivery, String availability) {
     }
 
