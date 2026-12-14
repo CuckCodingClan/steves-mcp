@@ -62,6 +62,6 @@ public record TickReport(List<Dimension> dimensions, List<ChunkLoad> topChunks, 
     }
 
     /** MSPT over one window, in milliseconds. */
-    public record MsptWindow(String window, double mean, double median, double p95, double p99, double max) {
+    public record MsptWindow(String window, double mean, double median, double p95, double p99) {
     }
 }

@@ -79,7 +79,7 @@ class PerformanceToolsTest {
     @Test
     void sparkSectionWhenPresent() {
         TickReport.Spark spark = new TickReport.Spark(new TickReport.Windows(20, 19.9, 19.8),
-                List.of(new TickReport.MsptWindow("10s", 10, 9, 20, 30, 40)),
+                List.of(new TickReport.MsptWindow("10s", 10, 9, 20, 30)),
                 new TickReport.Windows(0.1, 0.2, 0.3), null);
         Map<String, Object> out = call(new TickReport(List.of(), List.of(), null, spark));
         @SuppressWarnings("unchecked")

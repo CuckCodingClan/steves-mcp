@@ -116,7 +116,6 @@ public final class PerformanceTools implements ToolGroup {
                 m.put("median", round(w.median()));
                 m.put("p95", round(w.p95()));
                 m.put("p99", round(w.p99()));
-                m.put("max", round(w.max()));
                 list.add(m);
             }
             out.put("mspt", list);
