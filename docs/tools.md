@@ -238,3 +238,14 @@ providers; tank: fluid and chemical capacity; boiler: boil rates and superheatin
 progress; evaporation: temperature and max fluid). Stored energy, chemicals and fluids of a formed structure are
 reported in the usual `energy`, `chemical_tanks` and `fluid_tanks` fields. Left out: fission reactor, fusion
 reactor and turbine specifics (they get the generic `multiblock` entry with size and contents).
+
+## Performance (always available)
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `tick_report` | none | `dimensions` (sorted by id): `dimension`, `tps`, `mspt`, `loaded_chunks`, `players`, `entity_count`, `top_entities` (10 most numerous `{type, count}`), `block_entity_count`, `top_block_entities`, and `complete: false` if the scan was cut. `top_chunks`: 10 chunks with most block entities + entities (`dimension`, `chunk_x`, `chunk_z`, `block_entities`, `entities`, `total`). `truncated`/`truncated_reason` (`time` or `budget`) when the scan hit its budget; counts are then lower bounds. `spark` (only when spark is loaded): `tps` (10s, 1m, 5m), `mspt` (windows 10s, 1m, 5m: mean, median, p95, p99), `cpu_process`, `cpu_system` (0..1; 10s, 1m, 15m) |
+
+Counts cover loaded chunks only (block entities: chunks that have a ticking chunk; no chunk is ever loaded). The
+scan has a 40 ms total time budget and a 300000-item cap on the server thread. Per-block-entity tick times are not
+available without instrumentation (no mixins here); use a spark profiler run to find the costly block. The spark
+section uses only spark's public API (`me.lucko.spark.api`) and is left out when spark is absent or not ready.

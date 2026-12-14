@@ -75,6 +75,14 @@ versionRange = "[10.7.19,)"
 ordering = "NONE"
 side = "BOTH"
 
+# spark 1.10.124 (public API only, tick_report)
+[[dependencies.stevesmcp]]
+modId = "spark"
+type = "optional"
+versionRange = "[1.10,)"
+ordering = "NONE"
+side = "BOTH"
+
 # MineColonies 1.1.1374
 [[dependencies.stevesmcp]]
 modId = "minecolonies"
