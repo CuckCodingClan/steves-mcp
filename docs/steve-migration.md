@@ -53,7 +53,7 @@ jobs and requests (`colony_*`), quests (`ftb_quest_progress`). The full list wit
 ## Recommended include list
 
 All tools are read-only, so the recommendation is to include all of them. A tool whose mod is missing simply
-does not appear. The last five are planned; listing them early is harmless and saves a config change later.
+does not appear.
 
 ```yaml
 mcp_servers:
@@ -113,6 +113,7 @@ mcp_servers:
         - colony_requests
         - colony_work_orders
         - colony_research
+        - colony_needs
         # FTB Teams, Chunks, Quests
         - ftb_list_teams
         - ftb_team
@@ -124,12 +125,12 @@ mcp_servers:
         - mek_read_block
         - mek_qio_info
         - mek_qio_items
-        # planned
+        # Waystones
         - list_waystones
         - nearest_waystone
+        # Flux Networks
         - flux_list_networks
         - flux_network_info
-        - colony_needs
 ```
 
 If Steve should not see some things, leave them out here instead of disabling them on the server: for example

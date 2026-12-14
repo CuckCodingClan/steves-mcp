@@ -4,7 +4,7 @@ Versions are `YYMM.n`: year and month, then a counter that restarts at 1 every m
 
 ## 2612.1
 
-First release. 52 read-only tools for an ATM10 8.1 server (Minecraft 1.21.1, NeoForge 21.1.249, Java 21).
+First release. 57 read-only tools for an ATM10 8.1 server (Minecraft 1.21.1, NeoForge 21.1.249, Java 21).
 Tested against the full ATM10 8.1 pack with 461 mods: unit tests, NeoForge GameTests and a smoke test that
 calls every tool on a running server.
 
@@ -30,10 +30,14 @@ Groups switch themselves off when their mod is missing; their tools then do not 
 - **Refined Storage 2**: `rs_network_info`, `rs_list_items`, `rs_get_item`, `rs_list_craftables`,
   `rs_crafting_jobs`.
 - **MineColonies**: `colony_list`, `colony_info`, `colony_citizens`, `colony_buildings`, `colony_building`,
-  `colony_requests`, `colony_work_orders`, `colony_research`.
+  `colony_requests`, `colony_work_orders`, `colony_research`, `colony_needs` (what a colony is missing, in
+  one call).
 - **FTB Teams, Chunks, Quests**: `ftb_list_teams`, `ftb_team`, `ftb_claim_at`, `ftb_team_claims`,
   `ftb_quest_progress`, `ftb_quest`.
 - **Mekanism**: `mek_read_block` (including multiblocks), `mek_qio_info`, `mek_qio_items`.
+- **Flux Networks**: `flux_list_networks`, `flux_network_info` (energy, input/output, connections; never
+  passwords or member lists).
+- **Waystones**: `list_waystones`, `nearest_waystone`.
 
 The server sends a short decision guide (MCP `instructions`) that tells the assistant which tool answers
 which question. The same guide for people is at the top of [docs/tools.md](docs/tools.md).

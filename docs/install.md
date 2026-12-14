@@ -26,7 +26,7 @@ There is only one jar. Its libraries are packed inside and renamed, so they do n
 Start the server as usual. Steve's MCP starts when the server has finished loading. In `logs/latest.log`:
 
 ```text
-Steve's MCP listening on 127.0.0.1:25599/mcp, 52 tools, read-only
+Steve's MCP listening on 127.0.0.1:25599/mcp, 57 tools, read-only
 ```
 
 The number of tools depends on the installed mods. Without AE2, for example, the AE2 tools are missing.
