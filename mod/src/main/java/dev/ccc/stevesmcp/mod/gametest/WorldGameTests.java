@@ -160,4 +160,21 @@ public final class WorldGameTests {
         helper.assertTrue(String.valueOf(out.get("items")).contains("minecraft:chest"), "items " + out.get("items"));
         helper.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void worldResolveItemDiamond(GameTestHelper helper) {
+        Map<String, Object> out = call(helper, "resolve_item", Map.of("text", "Diamond"));
+        helper.assertTrue(out.get("matches") instanceof List<?> l && !l.isEmpty()
+                && l.getFirst() instanceof Map<?, ?> m && "minecraft:diamond".equals(m.get("id")),
+                "matches " + out.get("matches"));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void worldWhoOwnsHereUnclaimed(GameTestHelper helper) {
+        Map<String, Object> out = call(helper, "who_owns_here", at(helper.absolutePos(new BlockPos(1, 2, 1))));
+        helper.assertTrue(out.get("claim") == null && out.get("colony") == null && Boolean.TRUE.equals(out.get("chunk_loaded")),
+                "unclaimed spot answered " + out);
+        helper.succeed();
+    }
 }

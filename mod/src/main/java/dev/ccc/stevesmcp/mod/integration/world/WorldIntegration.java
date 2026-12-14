@@ -1,6 +1,12 @@
 package dev.ccc.stevesmcp.mod.integration.world;
 
 import dev.ccc.stevesmcp.core.port.world.EventBuffer;
+import dev.ccc.stevesmcp.core.port.world.OwnershipProvider;
+import dev.ccc.stevesmcp.mod.integration.colonies.ColonyOwnership;
+import dev.ccc.stevesmcp.mod.integration.ftb.FtbOwnership;
+import java.util.ArrayList;
+import java.util.List;
+import net.neoforged.fml.ModList;
 import dev.ccc.stevesmcp.core.tool.ToolGroup;
 import dev.ccc.stevesmcp.core.tool.world.LogTail;
 import dev.ccc.stevesmcp.core.tool.world.WorldTools;
@@ -45,7 +51,15 @@ public final class WorldIntegration implements Integration {
             recipes = index;
             recipeServer = server;
         }
-        return new WorldTools(new NeoForgeWorldReader(server, recipes), buffer, new LogTail(log));
+        List<OwnershipProvider> owners = new ArrayList<>();
+        // Provider classes touch the optional mods' APIs: only loaded behind these checks.
+        if (ModList.get().isLoaded("ftbchunks")) {
+            owners.add(new FtbOwnership(server));
+        }
+        if (ModList.get().isLoaded("minecolonies")) {
+            owners.add(new ColonyOwnership(server));
+        }
+        return new WorldTools(new NeoForgeWorldReader(server, recipes, owners), buffer, new LogTail(log));
     }
 
     private static synchronized void registerListeners() {

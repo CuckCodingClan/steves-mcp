@@ -53,7 +53,7 @@ final class OfflinePlayerReader {
             }
             CompoundTag data = NbtIo.readCompressed(in, NbtAccounter.create(FILE_LIMIT));
             String seen = Files.getLastModifiedTime(file, LinkOption.NOFOLLOW_LINKS).toInstant().toString();
-            return readData(uuid, seen, data);
+            return readData(uuid, seen, data, PlayerStats.read(server, uuid));
         } catch (IOException | net.minecraft.ReportedException e) {
             throw new ToolNotAvailableException("saved playerdata could not be read or exceeds the NBT size limit");
         }
@@ -86,7 +86,8 @@ final class OfflinePlayerReader {
         return null;
     }
 
-    private static WorldReader.OfflinePlayer readData(UUID uuid, String seen, CompoundTag data) {
+    private static WorldReader.OfflinePlayer readData(UUID uuid, String seen, CompoundTag data,
+                                                      PlayerStats.Values stats) {
         var pos = data.getList("Pos", Tag.TAG_DOUBLE);
         var dimension = ResourceLocation.tryParse(data.getString("Dimension"));
         if (pos.size() != 3 || !Double.isFinite(pos.getDouble(0)) || !Double.isFinite(pos.getDouble(1))
@@ -114,6 +115,20 @@ final class OfflinePlayerReader {
         return new WorldReader.OfflinePlayer(uuid.toString(), dimension.toString(), pos.getDouble(0), pos.getDouble(1),
                 pos.getDouble(2), seen, data.contains("Health", Tag.TAG_ANY_NUMERIC) && Double.isFinite(health) ? health : null,
                 data.contains("XpLevel", Tag.TAG_ANY_NUMERIC) ? data.getInt("XpLevel") : null,
-                slots, data.getList("EnderItems", Tag.TAG_COMPOUND).size());
+                slots, data.getList("EnderItems", Tag.TAG_COMPOUND).size(), spawn(data), stats.playTimeTicks(),
+                stats.deaths());
+    }
+
+    /** The saved respawn point (SpawnX/Y/Z and SpawnDimension), or null when none is saved. */
+    private static WorldReader.Spawn spawn(CompoundTag data) {
+        if (!data.contains("SpawnX", Tag.TAG_ANY_NUMERIC) || !data.contains("SpawnY", Tag.TAG_ANY_NUMERIC)
+                || !data.contains("SpawnZ", Tag.TAG_ANY_NUMERIC)) {
+            return null;
+        }
+        String dim = data.contains("SpawnDimension", Tag.TAG_STRING) ? data.getString("SpawnDimension")
+                : "minecraft:overworld";
+        var id = ResourceLocation.tryParse(dim);
+        return id == null ? null : new WorldReader.Spawn(id.toString(), data.getInt("SpawnX"), data.getInt("SpawnY"),
+                data.getInt("SpawnZ"));
     }
 }

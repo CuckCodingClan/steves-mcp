@@ -30,7 +30,8 @@ public final class ServerTools implements ToolGroup {
     public static final ToolDescriptor SERVER_INFO = new ToolDescriptor("server_info",
             "Server health: Minecraft/NeoForge/mod versions, uptime (s), online player count, TPS (20 = full "
                     + "speed), MSPT (ms per tick, target ≤50) and active integrations (which tool groups exist). "
-                    + "Shows the 10 slowest dimensions by default. Set all_dimensions=true for all valid dimension ids.",
+                    + "Shows the 10 slowest dimensions by default. Set all_dimensions=true for the full list; the dimensions "
+                    + "listed are the valid dimension ids for every tool's dimension argument.",
             ToolDescriptor.schema(Schemas.props("all_dimensions",
                     Schemas.bool("List every dimension instead of the " + ServerTools.MAX_DIMENSIONS
                             + " slowest. Default false.")), List.of()), Capability.SERVER);

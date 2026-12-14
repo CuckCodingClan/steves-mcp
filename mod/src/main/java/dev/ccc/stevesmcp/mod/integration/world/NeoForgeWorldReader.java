@@ -2,6 +2,7 @@ package dev.ccc.stevesmcp.mod.integration.world;
 
 import dev.ccc.stevesmcp.core.port.Page;
 import dev.ccc.stevesmcp.core.port.Skipped;
+import dev.ccc.stevesmcp.core.port.world.OwnershipProvider;
 import dev.ccc.stevesmcp.core.port.world.WorldReader;
 import dev.ccc.stevesmcp.core.tool.BlockPosition;
 import dev.ccc.stevesmcp.core.tool.ToolArgException;
@@ -32,10 +33,12 @@ public final class NeoForgeWorldReader implements WorldReader {
 
     private final MinecraftServer server;
     private final RecipeIndex recipes;
+    private final List<OwnershipProvider> owners;
 
-    NeoForgeWorldReader(MinecraftServer server, RecipeIndex recipes) {
+    NeoForgeWorldReader(MinecraftServer server, RecipeIndex recipes, List<OwnershipProvider> owners) {
         this.server = server;
         this.recipes = recipes;
+        this.owners = owners;
     }
 
     private ServerLevel level(String dimension) {
@@ -107,7 +110,39 @@ public final class NeoForgeWorldReader implements WorldReader {
         Spawn spawn = respawn == null ? null
                 : new Spawn(p.getRespawnDimension().location().toString(), respawn.getX(), respawn.getY(),
                         respawn.getZ());
-        return new PlayerDetail(summary(p), p.experienceLevel, effects, spawn);
+        ItemStack held = p.getMainHandItem();
+        StackInfo heldInfo = null;
+        try {
+            heldInfo = held.isEmpty() ? null : StackMapper.map(held, false);
+        } catch (RuntimeException | LinkageError e) {
+            Skipped.one(e);
+        }
+        String biome = p.level().getBiome(p.blockPosition()).unwrapKey()
+                .map(k -> k.location().toString()).orElse(null);
+        BlockPos at = p.blockPosition();
+        Ownership own = ownership(new BlockPosition(p.level().dimension().location().toString(), at.getX(),
+                at.getY(), at.getZ()));
+        return new PlayerDetail(summary(p), p.experienceLevel, effects, spawn, heldInfo, biome, own.owners());
+    }
+
+    @Override
+    public List<NamedEntry> namedEntries(List<String> kinds) {
+        return NamedEntries.all().stream().filter(e -> kinds.contains(e.kind())).toList();
+    }
+
+    @Override
+    public Ownership ownership(BlockPosition pos) {
+        ServerLevel level = level(pos.dimension());
+        boolean loaded = level.hasChunk(pos.x() >> 4, pos.z() >> 4);
+        Map<String, Object> merged = new java.util.LinkedHashMap<>();
+        for (OwnershipProvider provider : owners) {
+            try {
+                provider.at(pos).ifPresent(merged::putAll);
+            } catch (ToolNotAvailableException | RuntimeException | LinkageError e) {
+                Skipped.one(e);
+            }
+        }
+        return new Ownership(loaded, merged);
     }
 
     @Override
