@@ -25,6 +25,7 @@ public final class Integrations {
             dev.ccc.stevesmcp.mod.integration.containers.ContainersIntegration::new,
             dev.ccc.stevesmcp.mod.integration.crafting.CraftingIntegration::new,
             dev.ccc.stevesmcp.mod.integration.energy.EnergyIntegration::new,
+            dev.ccc.stevesmcp.mod.integration.flux.FluxIntegration::new,
             dev.ccc.stevesmcp.mod.integration.ftb.FtbChunksIntegration::new,
             dev.ccc.stevesmcp.mod.integration.ftb.FtbQuestsIntegration::new,
             dev.ccc.stevesmcp.mod.integration.ftb.FtbTeamsIntegration::new,
