@@ -19,9 +19,8 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * The world tools called directly on the test server. Player tools are not covered here: a mock player is not in the
- * player list, so get_player_inventory is covered by the unit tests only (the slot mapping lives in StackMapper and
- * NeoForgeWorldReader and is unverified in-game).
+ * The world tools called directly on the test server. Tools that need an online player are covered in
+ * {@link PlayerGameTests}, which adds a mock player to the player list.
  */
 @GameTestHolder(StevesMcpMod.MOD_ID)
 @PrefixGameTestTemplate(false)
