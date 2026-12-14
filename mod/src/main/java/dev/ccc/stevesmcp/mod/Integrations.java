@@ -27,6 +27,7 @@ public final class Integrations {
             dev.ccc.stevesmcp.mod.integration.ftb.FtbQuestsIntegration::new,
             dev.ccc.stevesmcp.mod.integration.ftb.FtbTeamsIntegration::new,
             dev.ccc.stevesmcp.mod.integration.mekanism.MekanismIntegration::new,
+            dev.ccc.stevesmcp.mod.integration.performance.PerformanceIntegration::new,
             dev.ccc.stevesmcp.mod.integration.refinedstorage.RefinedStorageIntegration::new,
             ServerIntegration::new,
             dev.ccc.stevesmcp.mod.integration.storage.StorageSearchIntegration::new,
